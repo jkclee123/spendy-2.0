@@ -80,6 +80,7 @@ bun run test tests/contract/api-transactions-create.test.ts
 
 - Use `bash scripts/supabase-cloud.sh check` to verify production access without a macOS Keychain prompt.
 - Only when asked to deploy, use `bash scripts/supabase-cloud.sh deploy` to deploy `create-transaction` to Spendy.
+- Spendy production uses project ref `yawvflmnqsbwzzvnuqui`. Its helper supplies `SPENDY_SUPABASE_ACCESS_TOKEN` or the saved Spendy token for each CLI command. The shell-wide `SUPABASE_ACCESS_TOKEN` can point to another project. Keep Spendy and Skiptify credentials separate.
 - For other hosted Spendy commands, keep the explicit project credential and `SUPABASE_NO_KEYRING=1`. Do not run `supabase login` or retry without the credential. If the credential is missing, expired, or gets `403`, direct the user to the [token setup guide](README.md#supabase-keychain-prompt-or-token-expiry).
 
 ## Cursor Rules
