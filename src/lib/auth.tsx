@@ -3,6 +3,7 @@ import { Session, User as SupabaseUser } from "@supabase/supabase-js";
 import { useNavigate, useLocation } from "react-router-dom";
 import { supabase, getCachedSession } from "@/lib/supabase";
 import { useLanguageReady } from "@/lib/LanguageProvider";
+import { disablePushNotifications } from "@/lib/pushNotifications";
 
 export type AuthError = "not_allowed" | null;
 
@@ -57,7 +58,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
       void supabase.rpc("is_email_allowed", { p_email: email }).then(({ data, error }) => {
         if (error || data !== false) return;
         setAuthError("not_allowed");
-        void supabase.auth.signOut();
+        void disablePushNotifications(session.user.id)
+          .catch(() => {})
+          .finally(() => supabase.auth.signOut());
       });
     });
 
@@ -75,6 +78,8 @@ export function AuthProvider({ children }: AuthProviderProps) {
   };
 
   const signOutHandler = async () => {
+    if (user) await disablePushNotifications(user.id).catch(() => {});
+
     // Clear app caches to prevent data leaking to another user
     const keysToRemove: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {

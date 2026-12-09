@@ -66,6 +66,18 @@
     },
     "categorySettings": "Category Settings",
     "signOut": "Sign Out",
+    "pushNotifications": {
+      "title": "Transaction notifications",
+      "description": "Get a notification on this device when a transaction sent through Spendy API succeeds or fails.",
+      "enable": "Enable notifications",
+      "disable": "Disable notifications",
+      "install": "Add Spendy to your Home Screen, then open it from there to enable notifications.",
+      "unsupported": "Push notifications are unavailable in this browser.",
+      "denied": "Allow Spendy notifications in your browser or device settings.",
+      "loading": "Checking notification settings…",
+      "retry": "Try again",
+      "error": "Could not update notification settings. Please try again."
+    },
     "apiToken": {
       "title": "API Token",
       "description": "Use this token to create transactions via the external API",

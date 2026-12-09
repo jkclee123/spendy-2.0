@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { LanguageSelect } from "@/components/settings/LanguageSelect";
 import { ApiTokenDisplay } from "@/components/settings/ApiTokenDisplay";
 import { IosShortcutDownload } from "@/components/settings/IosShortcutDownload";
+import { PushNotificationSettings } from "@/components/settings/PushNotificationSettings";
 import { LogOut } from "lucide-react";
 
 export function SettingsPage() {
@@ -72,6 +73,8 @@ export function SettingsPage() {
 
       {/* iOS Shortcut */}
       <IosShortcutDownload />
+
+      <PushNotificationSettings key={user.id} userId={user.id} />
 
       {/* Sign Out */}
       <Button

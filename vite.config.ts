@@ -46,6 +46,7 @@ export default defineConfig({
         ],
       },
       workbox: {
+        importScripts: ["/push-notifications.js"],
         navigateFallbackDenylist: [/^\/shortcuts\//],
         runtimeCaching: [],
       },

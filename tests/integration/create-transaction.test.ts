@@ -1,13 +1,16 @@
 import { afterEach, expect, it, vi } from "vitest";
 
-const { createClient } = vi.hoisted(() => ({
+const { createClient, generateRequestDetails } = vi.hoisted(() => ({
   createClient: vi.fn(),
+  generateRequestDetails: vi.fn(),
 }));
 
 vi.mock("https://esm.sh/@supabase/supabase-js@2", () => ({ createClient }));
+vi.mock("npm:web-push@3.6.7", () => ({ default: { generateRequestDetails } }));
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.clearAllMocks();
 });
 
 it.each([
@@ -59,3 +62,100 @@ it.each([
     expect(await response.json()).toEqual({ success: true, amount: display });
   }
 );
+
+it.each([
+  {
+    payload: { amount: 5.5, name: "Coffee", category: "Restaurant" },
+    language: "en",
+    saveFails: false,
+    status: 201,
+    notification: { title: "Transaction saved", body: "5.50" },
+  },
+  {
+    payload: { amount: 5.5, name: "Coffee", category: "Restaurant" },
+    language: "en",
+    saveFails: true,
+    status: 500,
+    notification: {
+      title: "Transaction failed",
+      body: "Coffee · 5.50 · Restaurant\nCouldn't save the transaction.",
+    },
+  },
+  {
+    payload: { amount: "invalid", name: "Coffee", category: "Restaurant" },
+    language: "system",
+    saveFails: false,
+    status: 400,
+    notification: {
+      title: "交易失敗",
+      body: "Coffee · invalid · Restaurant\n請輸入大於零的金額。",
+    },
+  },
+])("sends the transaction outcome after a $status response", async (testCase) => {
+  const endpoint = "https://web.push.apple.com/token";
+  const serve = vi.fn<(handler: (request: Request) => Promise<Response>) => void>();
+  vi.stubGlobal("Deno", { serve, env: { get: vi.fn(() => "configured") } });
+  const waitUntil = vi.fn<(task: Promise<void>) => void>();
+  vi.stubGlobal("EdgeRuntime", { waitUntil });
+  const pushFetch = vi.fn().mockResolvedValue(new Response(null, { status: 410 }));
+  vi.stubGlobal("fetch", pushFetch);
+  generateRequestDetails.mockReturnValue({ headers: {}, body: new Uint8Array([1]) });
+
+  const selectSubscriptions = vi.fn().mockResolvedValue({
+    data: [
+      { endpoint, p256dh: "key", auth_key: "auth", device_language: "zh-HK" },
+      { endpoint: "https://example.com/not-a-push-endpoint" },
+    ],
+  });
+  const staleSubscription = {
+    eq: vi.fn().mockReturnThis(),
+    then: (resolve: (result: { error: null }) => void) => resolve({ error: null }),
+  };
+  const rpc = vi
+    .fn()
+    .mockResolvedValueOnce({ data: "category-1" })
+    .mockResolvedValueOnce({ error: testCase.saveFails ? new Error("database error") : null });
+  createClient.mockReturnValue({
+    from: (table: string) => {
+      if (table === "push_subscriptions") {
+        return { select: () => ({ eq: selectSubscriptions }), delete: () => staleSubscription };
+      }
+      const data = table === "users" ? { id: "user-1", lang: testCase.language } : null;
+      return {
+        select: () => ({ eq: () => ({ single: async () => ({ data }) }) }),
+        insert: async () => ({}),
+      };
+    },
+    rpc,
+  });
+
+  vi.resetModules();
+  await import("../../supabase/functions/create-transaction/index");
+  const response = await serve.mock.calls[0][0](
+    new Request("http://localhost/functions/v1/create-transaction", {
+      method: "POST",
+      headers: { Authorization: "Bearer test-token" },
+      body: JSON.stringify(testCase.payload),
+    })
+  );
+
+  expect(response.status).toBe(testCase.status);
+  if (testCase.status === 400) expect(rpc).not.toHaveBeenCalled();
+  expect(waitUntil).toHaveBeenCalledTimes(1);
+  await waitUntil.mock.calls[0][0];
+  expect(selectSubscriptions).toHaveBeenCalledWith("user_id", "user-1");
+  expect(generateRequestDetails).toHaveBeenCalledExactlyOnceWith(
+    { endpoint, keys: { p256dh: "key", auth: "auth" } },
+    JSON.stringify(testCase.notification),
+    expect.objectContaining({ TTL: 300 })
+  );
+  expect(pushFetch).toHaveBeenCalledExactlyOnceWith(
+    endpoint,
+    expect.objectContaining({ method: "POST", redirect: "error" })
+  );
+  expect(staleSubscription.eq.mock.calls).toEqual([
+    ["user_id", "user-1"],
+    ["endpoint", endpoint],
+    ["p256dh", "key"],
+  ]);
+});

@@ -188,6 +188,8 @@ The Settings page includes three signed iOS Shortcuts, shared across both app la
 
 Keep all shortcut names unchanged: Wallet and Messages call **Spendy API** by its exact name. Only **Spendy API** needs an API token. The signed files are served from `public/shortcuts/`; the Wallet and Messages buttons use locally hosted Apple app icons from their App Store listings.
 
+To receive the result of a Shortcut submission, open the installed Spendy app and turn on **Settings → Transaction notifications**. Successful submissions show the amount. Failed submissions show the submitted name, amount, and category alongside the reason. On iPhone and iPad, add Spendy to the Home Screen and open it there before enabling notifications.
+
 ## Deployment
 
 ### Supabase
@@ -200,6 +202,8 @@ bash scripts/supabase-cloud.sh deploy
 ```
 
 `check` is read-only. `deploy` publishes only `create-transaction` to production and does not apply database migrations.
+
+Transaction notifications require migration `019_push_subscriptions.sql` and three Edge Function secrets: `WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_PRIVATE_KEY`, and `WEB_PUSH_SUBJECT`. Generate a VAPID key pair once per project and use an HTTPS contact URL or a `mailto:` address as the subject. Spendy fetches the public key from `GET /functions/v1/create-transaction/push-config`.
 
 #### Supabase Keychain prompt or token expiry
 
