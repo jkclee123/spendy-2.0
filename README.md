@@ -188,7 +188,7 @@ The Settings page includes three signed iOS Shortcuts, shared across both app la
 
 Keep all shortcut names unchanged: Wallet and Messages call **Spendy API** by its exact name. Only **Spendy API** needs an API token. The signed files are served from `public/shortcuts/`; the Wallet and Messages buttons use locally hosted Apple app icons from their App Store listings.
 
-To receive the result of a Shortcut submission, open the installed Spendy app and turn on **Settings → Transaction notifications**. Successful submissions show the amount. Failed submissions show the submitted name, amount, and category alongside the reason. On iPhone and iPad, add Spendy to the Home Screen and open it there before enabling notifications.
+To receive the result of a Shortcut submission, open the installed Spendy app and turn on **Settings → Transaction notifications**. Notifications show the submitted name, amount, and category. Failed submissions also show the reason. On iPhone and iPad, add Spendy to the Home Screen and open it there before enabling notifications.
 
 ## Deployment
 

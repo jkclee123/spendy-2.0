@@ -37,7 +37,7 @@ export interface SubmittedDetails {
 export type FailureReason = "invalidBody" | "invalidAmount" | "missingCategory" | "saveError";
 
 type Outcome =
-  | { success: true; amount: string }
+  | { success: true; details: SubmittedDetails }
   | { success: false; reason: FailureReason; details: SubmittedDetails };
 
 function getVapid() {
@@ -53,12 +53,12 @@ export function getPushPublicKey() {
 
 function formatMessage(outcome: Outcome, language: "en" | "zh-HK") {
   const text = messages[language];
-  if (outcome.success) return { title: text.saved, body: outcome.amount };
-
   const { name, amount, category } = outcome.details;
   const details = [name || text.noName, amount || text.noAmount, category || text.noCategory]
     .map((value) => value.replace(/\s+/g, " ").slice(0, 120))
     .join(" · ");
+
+  if (outcome.success) return { title: text.saved, body: details };
 
   return { title: text.failed, body: `${details}\n${text[outcome.reason]}` };
 }

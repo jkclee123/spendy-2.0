@@ -69,7 +69,14 @@ it.each([
     language: "en",
     saveFails: false,
     status: 201,
-    notification: { title: "Transaction saved", body: "5.50" },
+    notification: { title: "Transaction saved", body: "Coffee · 5.50 · Restaurant" },
+  },
+  {
+    payload: { amount: 69, category: "餐飲" },
+    language: "zh-HK",
+    saveFails: false,
+    status: 201,
+    notification: { title: "記錄已儲存", body: "沒有名稱 · 69.00 · 餐飲" },
   },
   {
     payload: { amount: 5.5, name: "Coffee", category: "Restaurant" },

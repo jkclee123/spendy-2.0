@@ -194,10 +194,12 @@ Deno.serve(async (req: Request) => {
     return failed(500, "Failed to create transaction", "saveError", details);
   }
 
-  const outcome = { success: true, amount: formattedAmount } as const;
-  notifyTransactionOutcome(supabase, user, outcome);
-  return Response.json(outcome, {
-    status: 201,
-    headers: rateLimitHeaders,
-  });
+  notifyTransactionOutcome(supabase, user, { success: true, details });
+  return Response.json(
+    { success: true, amount: formattedAmount },
+    {
+      status: 201,
+      headers: rateLimitHeaders,
+    }
+  );
 });
