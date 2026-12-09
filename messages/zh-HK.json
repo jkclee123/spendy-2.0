@@ -67,8 +67,8 @@
     "categorySettings": "類別設定",
     "signOut": "登出",
     "pushNotifications": {
-      "title": "交易通知",
-      "description": "透過 Spendy API 提交交易後，不論成功或失敗，此裝置都會收到通知。",
+      "title": "記錄通知",
+      "description": "透過 Spendy API 提交記錄後，不論成功或失敗，此裝置都會收到通知。",
       "enable": "開啟通知",
       "disable": "關閉通知",
       "install": "將 Spendy 加入主畫面，並從主畫面開啟以啟用通知。",

@@ -87,7 +87,7 @@ it.each([
     saveFails: false,
     status: 400,
     notification: {
-      title: "交易失敗",
+      title: "記錄失敗",
       body: "Coffee · invalid · Restaurant\n請輸入大於零的金額。",
     },
   },
