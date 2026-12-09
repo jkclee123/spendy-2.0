@@ -69,14 +69,14 @@ it.each([
     language: "en",
     saveFails: false,
     status: 201,
-    notification: { title: "Transaction saved", body: "Coffee · $5.50 · Restaurant" },
+    notification: { title: "Transaction saved", body: "Restaurant · $5.50 · Coffee" },
   },
   {
-    payload: { amount: 69, category: "餐飲" },
+    payload: { amount: 123, category: "食飯" },
     language: "zh-HK",
     saveFails: false,
     status: 201,
-    notification: { title: "記錄已儲存", body: "沒有名稱 · $69.00 · 餐飲" },
+    notification: { title: "記錄已儲存", body: "食飯 · $123.00" },
   },
   {
     payload: { amount: 5.5, name: "Coffee", category: "Restaurant" },
@@ -85,7 +85,7 @@ it.each([
     status: 500,
     notification: {
       title: "Transaction failed",
-      body: "Coffee · $5.50 · Restaurant\nCouldn't save the transaction.",
+      body: "Restaurant · $5.50 · Coffee\nCouldn't save the transaction.",
     },
   },
   {
@@ -95,7 +95,7 @@ it.each([
     status: 400,
     notification: {
       title: "記錄失敗",
-      body: "Coffee · invalid · Restaurant\n請輸入大於零的金額。",
+      body: "Restaurant · invalid · Coffee\n請輸入大於零的金額。",
     },
   },
 ])("sends the transaction outcome after a $status response", async (testCase) => {

@@ -11,7 +11,6 @@ const messages = {
     invalidAmount: "Enter a positive amount.",
     missingCategory: "Category is required.",
     saveError: "Couldn't save the transaction.",
-    noName: "No name",
     noAmount: "No amount",
     noCategory: "No category",
   },
@@ -22,7 +21,6 @@ const messages = {
     invalidAmount: "請輸入大於零的金額。",
     missingCategory: "請提供類別。",
     saveError: "無法儲存記錄。",
-    noName: "沒有名稱",
     noAmount: "沒有金額",
     noCategory: "沒有類別",
   },
@@ -54,9 +52,9 @@ export function getPushPublicKey() {
 function formatMessage(outcome: Outcome, language: "en" | "zh-HK") {
   const text = messages[language];
   const { name, amount, category } = outcome.details;
-  const details = [name || text.noName, amount || text.noAmount, category || text.noCategory]
-    .map((value) => value.replace(/\s+/g, " ").slice(0, 120))
-    .join(" · ");
+  const fields = [category || text.noCategory, amount || text.noAmount];
+  if (name) fields.push(name);
+  const details = fields.map((value) => value.replace(/\s+/g, " ").slice(0, 120)).join(" · ");
 
   if (outcome.success) return { title: text.saved, body: details };
 
