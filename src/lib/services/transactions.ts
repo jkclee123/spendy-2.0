@@ -11,13 +11,19 @@ interface ListPaginatedParams {
   minAmount?: number;
   maxAmount?: number;
   limit?: number;
-  offset?: number;
+  cursor?: TransactionCursor | null;
+  signal?: AbortSignal;
+}
+
+export interface TransactionCursor {
+  createdAt: number;
+  id: string;
 }
 
 interface PaginatedResult {
   data: TransactionWithCategory[];
   hasMore: boolean;
-  nextOffset: number;
+  nextCursor: TransactionCursor | null;
 }
 
 export async function createTransaction(params: {
@@ -120,7 +126,6 @@ export async function listTransactionsPaginated(
   params: ListPaginatedParams
 ): Promise<PaginatedResult> {
   const limit = params.limit ?? 20;
-  const offset = params.offset ?? 0;
 
   let query = supabase
     .from("transactions")
@@ -137,13 +142,25 @@ export async function listTransactionsPaginated(
     )
     .eq("user_id", params.userId)
     .order("created_at", { ascending: false })
-    .range(offset, offset + limit); // Fetch one extra to check hasMore
+    .order("id", { ascending: false })
+    .limit(limit + 1); // Fetch one extra to check hasMore
+
+  if (params.cursor) {
+    const { createdAt, id } = params.cursor;
+    query = query.or(`created_at.lt.${createdAt},and(created_at.eq.${createdAt},id.lt.${id})`);
+  }
 
   if (params.type) {
     query = query.eq("type", params.type);
   }
   if (params.nameSearch) {
-    query = query.ilike("name", `%${params.nameSearch}%`);
+    // POSIX case-insensitive literal substring match, without LIKE's wildcard
+    // semantics or PostgREST's '*' alias for '%'.
+    query = query.filter(
+      "name",
+      "imatch",
+      params.nameSearch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    );
   }
   if (params.categoryId) {
     query = query.eq("category_id", params.categoryId);
@@ -161,7 +178,7 @@ export async function listTransactionsPaginated(
     query = query.lte("amount", params.maxAmount);
   }
 
-  const { data, error } = await query;
+  const { data, error } = await (params.signal ? query.abortSignal(params.signal) : query);
 
   if (error) throw error;
 
@@ -178,9 +195,10 @@ export async function listTransactionsPaginated(
       : null,
   })) as TransactionWithCategory[];
 
+  const last = results[results.length - 1];
   return {
     data: results,
     hasMore,
-    nextOffset: offset + limit,
+    nextCursor: last ? { createdAt: last.created_at, id: last.id } : null,
   };
 }

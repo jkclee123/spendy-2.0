@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect } from "react";
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from "react-router-dom";
-import { AuthProvider, ProtectedRoute } from "@/lib/auth";
+import { AuthProvider, ProtectedRoute, useAuth } from "@/lib/auth";
 import { LanguageProvider } from "@/lib/LanguageProvider";
 import { AuthenticatedClientWrapper } from "@/components/layout/AuthenticatedClientWrapper";
 import { RootPage } from "@/pages/RootPage";
@@ -43,12 +43,17 @@ function AuthenticatedLayout() {
   );
 }
 
+function SessionLanguageProvider({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  return <LanguageProvider key={user?.id ?? "guest"}>{children}</LanguageProvider>;
+}
+
 export default function App() {
   return (
     <BrowserRouter>
       <ScrollToTop />
       <AuthProvider>
-        <LanguageProvider>
+        <SessionLanguageProvider>
           <Suspense
             fallback={
               <div className="flex min-h-screen items-center justify-center bg-gray-100 dark:bg-gray-950">
@@ -70,7 +75,7 @@ export default function App() {
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
           </Suspense>
-        </LanguageProvider>
+        </SessionLanguageProvider>
       </AuthProvider>
     </BrowserRouter>
   );

@@ -5,8 +5,13 @@ const { createClient, generateRequestDetails } = vi.hoisted(() => ({
   generateRequestDetails: vi.fn(),
 }));
 
-vi.mock("https://esm.sh/@supabase/supabase-js@2", () => ({ createClient }));
+vi.mock("npm:@supabase/supabase-js@2.120.0", () => ({ createClient }));
 vi.mock("npm:web-push@3.6.7", () => ({ default: { generateRequestDetails } }));
+
+const token = "A".repeat(43);
+const authorize = (lang = "en", requestCount = 1) => ({
+  data: [{ user_id: "user-1", lang, request_count: requestCount, window_start: Date.now() }],
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -24,21 +29,8 @@ it.each([
     const serve = vi.fn<(handler: (request: Request) => Promise<Response>) => void>();
     vi.stubGlobal("Deno", { serve, env: { get: vi.fn() } });
 
-    const single = vi
-      .fn()
-      .mockResolvedValueOnce({ data: { id: "user-1" }, error: null })
-      .mockResolvedValueOnce({ data: null, error: null });
-    const rpc = vi
-      .fn()
-      .mockResolvedValueOnce({ data: "category-1", error: null })
-      .mockResolvedValueOnce({ error: null });
-    createClient.mockReturnValue({
-      from: () => ({
-        select: () => ({ eq: () => ({ single }) }),
-        insert: vi.fn().mockResolvedValue({ error: null }),
-      }),
-      rpc,
-    });
+    const rpc = vi.fn().mockResolvedValueOnce(authorize()).mockResolvedValueOnce({ error: null });
+    createClient.mockReturnValue({ rpc });
 
     vi.resetModules();
     await import("../../supabase/functions/create-transaction/index");
@@ -47,17 +39,19 @@ it.each([
       new Request("http://localhost/functions/v1/create-transaction", {
         method: "POST",
         headers: {
-          Authorization: "Bearer test-token",
+          Authorization: `Bearer ${token}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({ amount: input, category: "Coffee" }),
       })
     );
 
-    expect(rpc).toHaveBeenCalledWith(
-      "create_transaction_from_web",
-      expect.objectContaining({ p_amount: saved })
-    );
+    expect(rpc).toHaveBeenCalledWith("create_shortcut_transaction", {
+      p_user_id: "user-1",
+      p_amount: saved,
+      p_name: null,
+      p_category: "Coffee",
+    });
     expect(response.status).toBe(201);
     expect(await response.json()).toEqual({ success: true, amount: display });
   }
@@ -120,18 +114,14 @@ it.each([
   };
   const rpc = vi
     .fn()
-    .mockResolvedValueOnce({ data: "category-1" })
+    .mockResolvedValueOnce(authorize(testCase.language))
     .mockResolvedValueOnce({ error: testCase.saveFails ? new Error("database error") : null });
   createClient.mockReturnValue({
     from: (table: string) => {
       if (table === "push_subscriptions") {
         return { select: () => ({ eq: selectSubscriptions }), delete: () => staleSubscription };
       }
-      const data = table === "users" ? { id: "user-1", lang: testCase.language } : null;
-      return {
-        select: () => ({ eq: () => ({ single: async () => ({ data }) }) }),
-        insert: async () => ({}),
-      };
+      throw new Error(`Unexpected table: ${table}`);
     },
     rpc,
   });
@@ -141,13 +131,13 @@ it.each([
   const response = await serve.mock.calls[0][0](
     new Request("http://localhost/functions/v1/create-transaction", {
       method: "POST",
-      headers: { Authorization: "Bearer test-token" },
+      headers: { Authorization: `Bearer ${token}` },
       body: JSON.stringify(testCase.payload),
     })
   );
 
   expect(response.status).toBe(testCase.status);
-  if (testCase.status === 400) expect(rpc).not.toHaveBeenCalled();
+  if (testCase.status === 400) expect(rpc).toHaveBeenCalledTimes(1);
   expect(waitUntil).toHaveBeenCalledTimes(1);
   await waitUntil.mock.calls[0][0];
   expect(selectSubscriptions).toHaveBeenCalledWith("user_id", "user-1");
@@ -165,4 +155,38 @@ it.each([
     ["endpoint", endpoint],
     ["p256dh", "key"],
   ]);
+});
+
+it.each([
+  { auth: authorize("en", 61), body: "{}", status: 429 },
+  { auth: { error: new Error("database unavailable") }, body: "{}", status: 503 },
+  { auth: { data: [] }, body: "{}", status: 401 },
+  {
+    auth: authorize(),
+    body: JSON.stringify({ amount: 1, category: "x".repeat(5000) }),
+    status: 413,
+  },
+  {
+    auth: authorize(),
+    body: JSON.stringify({ amount: 1_000_000_001, category: "Coffee" }),
+    status: 400,
+  },
+  { auth: authorize(), body: JSON.stringify({ amount: 1, category: "x".repeat(51) }), status: 400 },
+])("does not save rejected requests ($status)", async ({ auth, body, status }) => {
+  const serve = vi.fn<(handler: (request: Request) => Promise<Response>) => void>();
+  vi.stubGlobal("Deno", { serve, env: { get: vi.fn() } });
+  const rpc = vi.fn().mockResolvedValue(auth);
+  createClient.mockReturnValue({ rpc });
+  vi.resetModules();
+  await import("../../supabase/functions/create-transaction/index");
+  const response = await serve.mock.calls[0][0](
+    new Request("http://localhost/functions/v1/create-transaction", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body,
+    })
+  );
+  expect(response.status).toBe(status);
+  expect(rpc).toHaveBeenCalledExactlyOnceWith("authorize_shortcut_request", { p_token: token });
+  if (status === 429) expect(response.headers.get("Retry-After")).toBeTruthy();
 });

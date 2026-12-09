@@ -1,4 +1,4 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { createClient } from "npm:@supabase/supabase-js@2.120.0";
 import {
   getPushPublicKey,
   notifyTransactionOutcome,
@@ -8,6 +8,7 @@ import {
 
 const RATE_LIMIT = 60; // requests per minute
 const RATE_WINDOW_MS = 60_000;
+const MAX_BODY_BYTES = 4096;
 const displayAmount = new Intl.NumberFormat("en-US", {
   useGrouping: false,
   minimumFractionDigits: 2,
@@ -18,6 +19,29 @@ interface RequestBody {
   amount?: unknown;
   category?: unknown;
   name?: unknown;
+}
+
+async function readBody(req: Request): Promise<unknown> {
+  const reader = req.body?.getReader();
+  if (!reader) throw new Error("Missing body");
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+  let body = "";
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > MAX_BODY_BYTES) {
+        void reader.cancel().catch(() => {});
+        return undefined;
+      }
+      body += decoder.decode(value, { stream: true });
+    }
+    return JSON.parse(body + decoder.decode());
+  } finally {
+    reader.releaseLock();
+  }
 }
 
 Deno.serve(async (req: Request) => {
@@ -42,67 +66,41 @@ Deno.serve(async (req: Request) => {
 
   // Extract Bearer token
   const authHeader = req.headers.get("Authorization");
-  if (!authHeader?.startsWith("Bearer ")) {
+  const apiToken = authHeader?.match(/^Bearer ([A-Za-z0-9+/_-]{43}=?)$/i)?.[1];
+  if (!apiToken) {
     return new Response(JSON.stringify({ error: "Invalid or missing API token" }), {
       status: 401,
       headers: { "Content-Type": "application/json" },
     });
   }
-  const apiToken = authHeader.slice(7).trim();
-
   // Create service-role Supabase client
   const supabase = createClient(
     Deno.env.get("SUPABASE_URL") ?? "",
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
   );
 
-  // Look up user by API token
-  const { data: userRow, error: userError } = await supabase
-    .from("users")
-    .select("id, lang")
-    .eq("api_token", apiToken)
-    .single();
-
-  if (userError || !userRow) {
+  const { data: authorization, error: authError } = await supabase.rpc(
+    "authorize_shortcut_request",
+    { p_token: apiToken }
+  );
+  if (authError) {
+    return Response.json({ error: "Transaction service unavailable" }, { status: 503 });
+  }
+  const authorized = authorization?.[0];
+  if (!authorized) {
     return new Response(JSON.stringify({ error: "Invalid or missing API token" }), {
       status: 401,
       headers: { "Content-Type": "application/json" },
     });
   }
 
-  const { id: userId, lang } = userRow;
+  const {
+    user_id: userId,
+    lang,
+    request_count: requestCount,
+    window_start: windowStartTs,
+  } = authorized;
   const user = { id: userId, lang };
-  const now = Date.now();
-  const windowStart = now - RATE_WINDOW_MS;
-
-  // Rate limit check: count requests in current window
-  const { data: rateData } = await supabase
-    .from("rate_limits")
-    .select("id, request_count, window_start")
-    .eq("api_token", apiToken)
-    .single();
-
-  let requestCount = 1;
-  let windowStartTs = now;
-
-  if (rateData) {
-    if (rateData.window_start >= windowStart) {
-      // Within current window
-      requestCount = rateData.request_count + 1;
-      windowStartTs = rateData.window_start;
-    }
-    // Update rate limit record
-    await supabase
-      .from("rate_limits")
-      .update({ request_count: requestCount, window_start: windowStartTs })
-      .eq("id", rateData.id);
-  } else {
-    // Create new rate limit record
-    await supabase
-      .from("rate_limits")
-      .insert({ api_token: apiToken, request_count: 1, window_start: now });
-  }
-
   const resetAt = windowStartTs + RATE_WINDOW_MS;
   const remaining = Math.max(0, RATE_LIMIT - requestCount);
 
@@ -116,7 +114,10 @@ Deno.serve(async (req: Request) => {
   if (requestCount > RATE_LIMIT) {
     return new Response(JSON.stringify({ error: "Rate limit exceeded. Try again later." }), {
       status: 429,
-      headers: rateLimitHeaders,
+      headers: {
+        ...rateLimitHeaders,
+        "Retry-After": String(Math.max(1, Math.ceil((resetAt - Date.now()) / 1000))),
+      },
     });
   }
 
@@ -128,10 +129,14 @@ Deno.serve(async (req: Request) => {
   // Parse request body
   let body: RequestBody;
   try {
-    body = await req.json();
-    if (!body || typeof body !== "object" || Array.isArray(body)) {
+    const parsed = await readBody(req);
+    if (parsed === undefined) {
+      return failed(413, "Request body is too large", "invalidBody", {});
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
       return failed(400, "Invalid JSON body", "invalidBody", {});
     }
+    body = parsed;
   } catch {
     return failed(400, "Invalid JSON body", "invalidBody", {});
   }
@@ -143,7 +148,11 @@ Deno.serve(async (req: Request) => {
       ? String(body.amount).trim()
       : "";
   const amount = Number(rawAmount);
-  const validAmount = Number.isFinite(amount) && amount > 0;
+  const validAmount =
+    /^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(rawAmount) &&
+    Number.isFinite(amount) &&
+    amount > 0 &&
+    amount <= 1_000_000_000;
   const formattedAmount = validAmount ? displayAmount.format(amount) : rawAmount;
   const details = {
     amount: validAmount ? `$${formattedAmount}` : rawAmount,
@@ -151,7 +160,7 @@ Deno.serve(async (req: Request) => {
     category: categoryName,
   };
   if (!validAmount) {
-    return failed(400, "amount must be a positive number", "invalidAmount", details);
+    return failed(400, "amount must be positive and at most 1000000000", "invalidAmount", details);
   }
   if (!categoryName) {
     return failed(
@@ -161,37 +170,16 @@ Deno.serve(async (req: Request) => {
       details
     );
   }
+  if ([...categoryName].length > 50 || (name && [...name].length > 200)) {
+    return failed(400, "category or name is too long", "invalidBody", {});
+  }
 
   try {
-    const { data: foundCategoryId } = await supabase.rpc("find_category_by_name", {
-      p_user_id: userId,
-      p_name: categoryName,
-    });
-
-    let categoryId = foundCategoryId as string | null;
-    if (!categoryId) {
-      const { data: newCategory } = await supabase
-        .from("user_categories")
-        .insert({
-          user_id: userId,
-          emoji: "❓",
-          en_name: categoryName,
-          zh_name: categoryName,
-          created_at: Date.now(),
-        })
-        .select("id")
-        .single();
-      categoryId = newCategory?.id ?? null;
-    }
-
-    const { error: txError } = await supabase.rpc("create_transaction_from_web", {
+    const { error: txError } = await supabase.rpc("create_shortcut_transaction", {
       p_user_id: userId,
       p_amount: amount,
       p_name: name,
-      p_category_id: categoryId,
-      p_type: "expense",
-      p_created_at: Date.now(),
-      p_timezone_offset: 0,
+      p_category: categoryName,
     });
     if (txError) return failed(500, "Failed to create transaction", "saveError", details);
   } catch {

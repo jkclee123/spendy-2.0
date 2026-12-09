@@ -16,9 +16,10 @@ import { useLanguage } from "@/hooks/useLanguage";
 import { useTranslation } from "react-i18next";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import * as aggregatesService from "@/lib/services/aggregates";
-import * as categoryService from "@/lib/services/categories";
-import { readCatCache, writeCatCache } from "@/lib/catCache";
-import type { UserCategory, MonthlyIncomeExpenseData } from "@/types";
+import { useUserCategories } from "@/hooks/useUserCategories";
+import { useChartPeriod } from "@/hooks/useChartPeriod";
+import { formatCurrency } from "@/lib/currency";
+import type { MonthlyIncomeExpenseData } from "@/types";
 
 interface IncomeExpenseTrendChartProps {
   userId: string;
@@ -51,12 +52,14 @@ export function IncomeExpenseTrendChart({ userId, className = "" }: IncomeExpens
     return () => observer.disconnect();
   }, []);
 
-  const [currentYear, setCurrentYear] = useState<number>(new Date().getFullYear());
-  const [currentMonth, setCurrentMonth] = useState<number>(new Date().getMonth() + 1);
-  const [currentPeriodReady, setCurrentPeriodReady] = useState(false);
+  const period = useChartPeriod(userId);
+  const now = new Date();
+  const currentYear = period?.year ?? now.getFullYear();
+  const currentMonth = (period?.month ?? now.getMonth()) + 1;
+  const currentPeriodReady = period !== undefined;
   const [availableYears, setAvailableYears] = useState<number[] | null>(null);
   const [earliestTransactionDate, setEarliestTransactionDate] = useState<number | null>(null);
-  const [categories, setCategories] = useState<UserCategory[] | undefined>(undefined);
+  const { activeCategories: categories, isLoading: categoriesLoading } = useUserCategories(userId);
   const [monthlyData, setMonthlyData] = useState<MonthlyIncomeExpenseData[] | undefined>(undefined);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [comparisonData, setComparisonData] = useState<MonthlyIncomeExpenseData[]>([]);
@@ -132,7 +135,6 @@ export function IncomeExpenseTrendChart({ userId, className = "" }: IncomeExpens
   useEffect(() => {
     if (!userId) return;
     let active = true;
-    setCurrentPeriodReady(false);
     setEarliestTransactionDate(null);
     aggregatesService
       .getEarliestTransactionDate(userId)
@@ -143,40 +145,12 @@ export function IncomeExpenseTrendChart({ userId, className = "" }: IncomeExpens
         if (active) setEarliestTransactionDate(null);
       });
     aggregatesService
-      .getCurrentUserYearMonth(userId)
-      .then(({ year, month }) => {
-        if (!active) return;
-        setCurrentYear(year);
-        setCurrentMonth(month + 1);
-        setCurrentPeriodReady(true);
-      })
-      .catch(() => {
-        if (!active) return;
-        setCurrentYear(new Date().getFullYear());
-        setCurrentMonth(new Date().getMonth() + 1);
-        setCurrentPeriodReady(true);
-      });
-    aggregatesService
       .listAvailableTransactionYears(userId)
       .then((years) => {
         if (active) setAvailableYears(years);
       })
       .catch(() => {
         if (active) setAvailableYears([]);
-      });
-    const cached = readCatCache(userId);
-    if (cached) {
-      setCategories(cached);
-    }
-    categoryService
-      .listActiveByUser(userId)
-      .then((fresh) => {
-        if (!active) return;
-        setCategories(fresh);
-        writeCatCache(userId, fresh);
-      })
-      .catch(() => {
-        if (active) setCategories([]);
       });
     return () => {
       active = false;
@@ -252,15 +226,6 @@ export function IncomeExpenseTrendChart({ userId, className = "" }: IncomeExpens
     },
     [updateParams]
   );
-
-  const formatCurrency = useCallback((value: number) => {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: "USD",
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(value);
-  }, []);
 
   const getMonthLabel = useCallback(
     (monthNum: number) => {
@@ -389,17 +354,7 @@ export function IncomeExpenseTrendChart({ userId, className = "" }: IncomeExpens
       }
       return null;
     },
-    [
-      selectedYear,
-      selectedYear2,
-      chartMetric,
-      series,
-      formatCurrency,
-      t,
-      pinnedMonth,
-      chartData,
-      currentMonth,
-    ]
+    [selectedYear, selectedYear2, chartMetric, series, t, pinnedMonth, chartData, currentMonth]
   );
 
   const isEmpty = useMemo(() => {
@@ -410,7 +365,7 @@ export function IncomeExpenseTrendChart({ userId, className = "" }: IncomeExpens
   const isLoading =
     !currentPeriodReady ||
     monthlyData === undefined ||
-    categories === undefined ||
+    categoriesLoading ||
     availableYears === null;
 
   return (

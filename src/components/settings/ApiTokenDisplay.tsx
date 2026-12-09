@@ -11,15 +11,6 @@ interface ApiTokenDisplayProps {
   userId: string;
 }
 
-function generateApiToken(): string {
-  const bytes = new Uint8Array(32);
-  crypto.getRandomValues(bytes);
-  return btoa(String.fromCharCode(...bytes))
-    .replace(/\+/g, "-")
-    .replace(/\//g, "_")
-    .replace(/=+$/, "");
-}
-
 /**
  * Component for displaying and managing API token
  * - Copy token to clipboard
@@ -31,39 +22,52 @@ export function ApiTokenDisplay({ userId }: ApiTokenDisplayProps) {
   const { showToast } = useToast();
 
   const [apiToken, setApiToken] = useState<string | null>(null);
+  const [loadingToken, setLoadingToken] = useState(true);
   const [showRegenerateModal, setShowRegenerateModal] = useState(false);
   const [isRegenerating, setIsRegenerating] = useState(false);
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     if (!userId) return;
+    const controller = new AbortController();
     supabase
       .from("users")
       .select("api_token")
       .eq("id", userId)
+      .abortSignal(controller.signal)
       .single()
-      .then(({ data }) => {
+      .then(({ data, error }) => {
+        if (controller.signal.aborted) return;
         setApiToken(data?.api_token ?? null);
+        setLoadingToken(false);
+        if (error) showToast(t("apiToken.loadError"), "error");
       });
-  }, [userId]);
+    return () => controller.abort();
+  }, [userId, showToast, t]);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timeout = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timeout);
+  }, [copied]);
 
   const handleCopyToken = async () => {
     if (!apiToken) return;
-    await navigator.clipboard.writeText(apiToken);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(apiToken);
+      setCopied(true);
+    } catch {
+      showToast(t("apiToken.copyError"), "error");
+    }
   };
 
   const handleRegenerate = async () => {
     setIsRegenerating(true);
     try {
-      const newToken = generateApiToken();
-      const { error } = await supabase
-        .from("users")
-        .update({ api_token: newToken })
-        .eq("id", userId);
-      if (error) throw error;
+      const { data: newToken, error } = await supabase.rpc("rotate_api_token");
+      if (error || typeof newToken !== "string") throw error ?? new Error("No token returned");
       setApiToken(newToken);
+      setCopied(false);
       setShowRegenerateModal(false);
       showToast(t("apiToken.regenerateSuccess"), "success");
     } catch {
@@ -75,7 +79,7 @@ export function ApiTokenDisplay({ userId }: ApiTokenDisplayProps) {
 
   const VISIBLE_CHARS = 5;
   const getDisplayToken = () => {
-    if (!apiToken) return "Generating...";
+    if (!apiToken || apiToken.length <= VISIBLE_CHARS) return t("apiToken.unavailable");
     return apiToken.slice(0, VISIBLE_CHARS) + "*".repeat(apiToken.length - VISIBLE_CHARS);
   };
 
@@ -98,7 +102,7 @@ export function ApiTokenDisplay({ userId }: ApiTokenDisplayProps) {
                 variant="outline"
                 size="sm"
                 onClick={handleCopyToken}
-                disabled={!apiToken}
+                disabled={!apiToken || apiToken.length <= VISIBLE_CHARS}
                 aria-label={t("apiToken.copyToken")}
               >
                 {copied ? (
@@ -114,7 +118,7 @@ export function ApiTokenDisplay({ userId }: ApiTokenDisplayProps) {
               variant="outline"
               size="sm"
               onClick={() => setShowRegenerateModal(true)}
-              disabled={!apiToken}
+              disabled={loadingToken || isRegenerating}
               className="w-full"
             >
               <RefreshCw className="h-4 w-4 mr-2" />

@@ -116,14 +116,26 @@ export function useSwipeGesture(config: SwipeGestureConfig): SwipeGestureReturn 
       handleDragEnd();
     };
 
+    const handleTouchCancel = () => {
+      touchStartY.current = null;
+      touchStartX.current = null;
+      swipeDirectionLocked.current = null;
+      currentOffset.current = 0;
+      hasSwipedRef.current = false;
+      setIsSwiping(false);
+      setOffset(0);
+    };
+
     element.addEventListener("touchstart", handleTouchStart, { passive: true });
     element.addEventListener("touchmove", handleTouchMove, { passive: false });
     element.addEventListener("touchend", handleTouchEnd, { passive: true });
+    element.addEventListener("touchcancel", handleTouchCancel, { passive: true });
 
     return () => {
       element.removeEventListener("touchstart", handleTouchStart);
       element.removeEventListener("touchmove", handleTouchMove);
       element.removeEventListener("touchend", handleTouchEnd);
+      element.removeEventListener("touchcancel", handleTouchCancel);
     };
   }, [handleDragStart, handleDragMove, handleDragEnd]);
 

@@ -12,77 +12,29 @@ import {
 } from "@/components/transactions/TransactionFilters";
 import type { Transaction } from "@/types";
 import { getTransactionUpdateUrl } from "@/lib/transactionNavigation";
-
-function dateToTimestamp(dateStr: string, isEndDate: boolean): number | undefined {
-  if (!dateStr) return undefined;
-  const parts = dateStr.split("-");
-  if (parts.length !== 3) return undefined;
-  const [year, month, day] = parts.map(Number);
-  if (isEndDate) return new Date(year, month - 1, day, 23, 59, 59, 999).getTime();
-  return new Date(year, month - 1, day, 0, 0, 0, 0).getTime();
-}
+import { filterAmount, filterDate, readTransactionFilters } from "@/lib/transactionFilters";
 
 export function TransactionsPage() {
   const { t } = useTranslation("transactions");
   const { user } = useAuth();
   const navigate = useNavigate();
-  const { search } = useLocation();
+  const { search, key: locationKey } = useLocation();
   const [searchParams] = useSearchParams();
   const { activeCategories: categories } = useUserCategories(user?.id);
   const [isFetching, setIsFetching] = useState(false);
 
-  const [filters, setFilters] = useState<TransactionFiltersState>({
-    type: "all",
-    name: "",
-    category: undefined,
-    minAmount: "",
-    maxAmount: "",
-    fromDate: "",
-    toDate: "",
-  });
-
-  const [appliedFilters, setAppliedFilters] = useState<{
-    type?: "expense" | "income";
-    nameSearch?: string;
-    category?: string;
-    minAmount?: number;
-    maxAmount?: number;
-    startDate?: number;
-    endDate?: number;
-  }>({});
-
-  // Parse URL params into filters
-  useEffect(() => {
-    const typeParam = searchParams.get("type");
-    const nameParam = searchParams.get("name");
-    const categoryParam = searchParams.get("category");
-    const minAmountParam = searchParams.get("minAmount");
-    const maxAmountParam = searchParams.get("maxAmount");
-    const fromDateParam = searchParams.get("fromDate");
-    const toDateParam = searchParams.get("toDate");
-
-    const typeValue: "all" | "expense" | "income" =
-      typeParam === "expense" || typeParam === "income" ? typeParam : "all";
-
-    setFilters({
-      type: typeValue,
-      name: nameParam || "",
-      category: categoryParam || undefined,
-      minAmount: minAmountParam || "",
-      maxAmount: maxAmountParam || "",
-      fromDate: fromDateParam || "",
-      toDate: toDateParam || "",
-    });
-    setAppliedFilters({
-      type: typeValue !== "all" ? typeValue : undefined,
-      nameSearch: nameParam || undefined,
-      category: categoryParam || undefined,
-      minAmount: minAmountParam ? parseFloat(minAmountParam) : undefined,
-      maxAmount: maxAmountParam ? parseFloat(maxAmountParam) : undefined,
-      startDate: fromDateParam ? dateToTimestamp(fromDateParam, false) : undefined,
-      endDate: toDateParam ? dateToTimestamp(toDateParam, true) : undefined,
-    });
-  }, [searchParams]);
+  const applied = useMemo(() => readTransactionFilters(searchParams), [searchParams]);
+  const [filters, setFilters] = useState(applied);
+  useEffect(() => setFilters(applied), [applied, locationKey]);
+  const appliedFilters = {
+    type: applied.type === "all" ? undefined : applied.type,
+    nameSearch: applied.name || undefined,
+    category: applied.category,
+    minAmount: filterAmount(applied.minAmount),
+    maxAmount: filterAmount(applied.maxAmount),
+    startDate: filterDate(applied.fromDate),
+    endDate: filterDate(applied.toDate, true),
+  };
 
   const handleTransactionClick = useCallback(
     (transaction: Transaction) => {
@@ -97,46 +49,25 @@ export function TransactionsPage() {
       if (filterState.type !== "all") params.set("type", filterState.type);
       if (filterState.name.trim()) params.set("name", filterState.name.trim());
       if (filterState.category) params.set("category", filterState.category);
-      const minNum = filterState.minAmount ? parseFloat(filterState.minAmount) : undefined;
-      const maxNum = filterState.maxAmount ? parseFloat(filterState.maxAmount) : undefined;
-      if (minNum !== undefined && !isNaN(minNum)) params.set("minAmount", String(minNum));
-      if (maxNum !== undefined && !isNaN(maxNum)) params.set("maxAmount", String(maxNum));
-      if (filterState.fromDate) params.set("fromDate", filterState.fromDate);
-      if (filterState.toDate) params.set("toDate", filterState.toDate);
+      if (filterAmount(filterState.minAmount) !== undefined)
+        params.set("minAmount", filterState.minAmount);
+      if (filterAmount(filterState.maxAmount) !== undefined)
+        params.set("maxAmount", filterState.maxAmount);
+      if (filterDate(filterState.fromDate) !== undefined)
+        params.set("fromDate", filterState.fromDate);
+      if (filterDate(filterState.toDate) !== undefined) params.set("toDate", filterState.toDate);
 
-      const newUrl = params.toString() ? `/transactions?${params.toString()}` : "/transactions";
-      navigate(newUrl);
-
-      setAppliedFilters({
-        type: filterState.type !== "all" ? filterState.type : undefined,
-        nameSearch: filterState.name.trim() || undefined,
-        category: filterState.category,
-        minAmount: minNum && !isNaN(minNum) ? minNum : undefined,
-        maxAmount: maxNum && !isNaN(maxNum) ? maxNum : undefined,
-        startDate: filterState.fromDate ? dateToTimestamp(filterState.fromDate, false) : undefined,
-        endDate: filterState.toDate ? dateToTimestamp(filterState.toDate, true) : undefined,
-      });
+      const query = params.toString();
+      if (query !== search.slice(1)) navigate(query ? `/transactions?${query}` : "/transactions");
     },
-    [navigate]
+    [navigate, search]
   );
 
-  const handleApplyFilters = useCallback(() => {
-    applyFilters(filters);
-  }, [filters, applyFilters]);
-  const handleAutoApplyFilters = useCallback(
-    (newFilters: TransactionFiltersState) => {
-      applyFilters(newFilters);
-    },
-    [applyFilters]
-  );
   const handleClearFilters = useCallback(() => {
     navigate("/transactions");
-    setAppliedFilters({});
   }, [navigate]);
 
-  const hasActiveFilters = useMemo(() => {
-    return Object.values(appliedFilters).some((v) => v !== undefined);
-  }, [appliedFilters]);
+  const hasActiveFilters = Object.values(appliedFilters).some((v) => v !== undefined);
 
   if (!user) return null;
 
@@ -155,23 +86,18 @@ export function TransactionsPage() {
           categories={categories}
           filters={filters}
           onFiltersChange={setFilters}
-          onApply={handleApplyFilters}
-          onAutoApply={handleAutoApplyFilters}
+          onAutoApply={applyFilters}
           onClear={handleClearFilters}
           defaultExpanded={hasActiveFilters}
+          locationKey={locationKey}
         />
       </div>
       <TransactionList
+        key={`${user.id}:${JSON.stringify(appliedFilters)}`}
         userId={user.id}
         onTransactionClick={handleTransactionClick}
         onLoadingChange={setIsFetching}
-        type={appliedFilters.type}
-        nameSearch={appliedFilters.nameSearch}
-        category={appliedFilters.category}
-        minAmount={appliedFilters.minAmount}
-        maxAmount={appliedFilters.maxAmount}
-        startDate={appliedFilters.startDate}
-        endDate={appliedFilters.endDate}
+        {...appliedFilters}
       />
     </div>
   );

@@ -1,19 +1,35 @@
-import { execFileSync } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 
-it("runs public RPCs under RLS without exposing privileged execution", () => {
+it("enforces RLS, rate limits and transaction summary integrity in PostgreSQL", async () => {
   const dir = mkdtempSync(join(tmpdir(), "spendy-security-pg-"));
   const dataDir = join(dir, "data");
   let started = false;
+  const args = [
+    "-h",
+    dir,
+    "-U",
+    "postgres",
+    "-d",
+    "postgres",
+    "-X",
+    "-A",
+    "-t",
+    "-v",
+    "ON_ERROR_STOP=1",
+  ];
   const sql = (input: string) =>
-    execFileSync(
-      "psql",
-      ["-h", dir, "-U", "postgres", "-d", "postgres", "-X", "-A", "-t", "-v", "ON_ERROR_STOP=1"],
-      { input, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }
-    ).trim();
+    execFileSync("psql", args, { input, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }).trim();
+  const concurrentSql = (input: string) =>
+    new Promise<string>((resolve, reject) => {
+      execFile("psql", [...args, "-c", input], (error, stdout) => {
+        if (error) reject(error);
+        else resolve(stdout.trim());
+      });
+    });
   const user = "00000000-0000-0000-0000-000000000001";
   const other = "00000000-0000-0000-0000-000000000002";
   const category = "00000000-0000-0000-0000-000000000003";
@@ -30,12 +46,22 @@ it("runs public RPCs under RLS without exposing privileged execution", () => {
     });
     execFileSync(
       "pg_ctl",
-      ["-D", dataDir, "-l", join(dir, "server.log"), "-o", `-F -k ${dir} -h ''`, "-w", "start"],
+      [
+        "-D",
+        dataDir,
+        "-l",
+        join(dir, "server.log"),
+        "-o",
+        `-F -k ${dir} -h '' -c wal_level=logical`,
+        "-w",
+        "start",
+      ],
       { stdio: "pipe" }
     );
     started = true;
     sql(`CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role BYPASSRLS;
       CREATE SCHEMA auth; CREATE SCHEMA extensions;
+      CREATE PUBLICATION supabase_realtime;
       CREATE EXTENSION pgcrypto WITH SCHEMA extensions;
       CREATE TABLE auth.users(id uuid PRIMARY KEY, email text, raw_user_meta_data jsonb DEFAULT '{}');
       CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql AS $$ SELECT NULLIF(current_setting('request.jwt.claims',true),'')::jsonb $$;
@@ -124,6 +150,89 @@ it("runs public RPCs under RLS without exposing privileged execution", () => {
       WHERE n.nspname='public' AND p.prosecdef AND
       (has_function_privilege('anon',p.oid,'EXECUTE') OR has_function_privilege('authenticated',p.oid,'EXECUTE'));`)
     ).toBe("0");
+
+    function migrate(name: string) {
+      sql(readFileSync(join(process.cwd(), "supabase/migrations", name), "utf8"));
+    }
+    migrate("018_remove_redundant_indexes.sql");
+    migrate("019_push_subscriptions.sql");
+    // Legacy shortcut wrote offset zero and may already have duplicate totals.
+    const service = `SET ROLE service_role; SET request.jwt.claims='{"role":"service_role"}';`;
+    sql(
+      service +
+        `SELECT public.create_transaction_from_web('${user}',8,'Shortcut',NULL,'expense',1769889600000,0);`
+    );
+    sql(`UPDATE public.users SET timezone_offset_minutes=0 WHERE id='${user}';
+      INSERT INTO public.aggregates(user_id,year,month,category_id,type,amount,count,created_at)
+      SELECT user_id,year,month,category_id,type,amount,count,created_at FROM public.aggregates;`);
+    migrate("020_transaction_integrity.sql");
+    expect(run(`SELECT month,amount,count FROM public.aggregates WHERE user_id='${user}';`)).toBe(
+      "1|8|1"
+    );
+    expect(
+      run(`SELECT timezone_offset_minutes IS NULL FROM public.users WHERE id='${user}';`)
+    ).toBe("t");
+    expect(() => run(`UPDATE public.users SET api_token='weak' WHERE id='${user}';`)).toThrow();
+    expect(() => run(`UPDATE public.aggregates SET amount=1 WHERE user_id='${user}';`)).toThrow();
+    const oldToken = run(`SELECT api_token FROM public.users WHERE id='${user}';`);
+    const token = run("SELECT public.rotate_api_token();");
+    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    const authorize = (value: string | undefined) =>
+      `${service}SELECT request_count FROM public.authorize_shortcut_request('${value}');`;
+    expect(sql(authorize(oldToken)).split("\n").at(-1)).toBe("SET");
+    const counters = await Promise.all(
+      Array.from({ length: 8 }, () => concurrentSql(authorize(token)))
+    );
+    expect(
+      counters.map((result) => Number(result.split("\n").at(-1))).sort((a, b) => a - b)
+    ).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(sql(`SELECT count(*) FROM public.shortcut_rate_limits;`)).toBe("1");
+    sql(`UPDATE public.shortcut_rate_limits SET request_count=100 WHERE user_id='${user}';`);
+    expect(sql(authorize(token)).split("\n").at(-1)).toBe("61");
+    sql(`UPDATE public.shortcut_rate_limits SET window_start=0 WHERE user_id='${user}';`);
+    expect(sql(authorize(token)).split("\n").at(-1)).toBe("1");
+
+    const newId = run(create());
+    expect(
+      run(
+        `SELECT month,amount,count FROM public.aggregates WHERE user_id='${user}' AND type='expense';`
+      )
+    ).toBe("2|8|1");
+    await Promise.all(Array.from({ length: 4 }, () => concurrentSql(auth + create())));
+    expect(
+      run(
+        `SELECT month,amount,count FROM public.aggregates WHERE user_id='${user}' AND type='income';`
+      )
+    ).toBe("2|50|5");
+    run(`SELECT public.delete_transaction('${newId}','${user}',0);`);
+    expect(run(`SELECT public.get_income_total('${user}',2026,2,2026,2);`)).toBe("40");
+    expect(run(`SELECT public.list_transaction_years('${user}');`)).toBe("2026");
+    const shortcutSql = `${service}SELECT public.create_shortcut_transaction('${user}',5,'Tea','New category');`;
+    await Promise.all(Array.from({ length: 3 }, () => concurrentSql(shortcutSql)));
+    expect(
+      sql(
+        `SELECT count(*) FROM public.user_categories WHERE user_id='${user}' AND en_name='New category';`
+      )
+    ).toBe("1");
+    sql(`DELETE FROM public.user_categories WHERE user_id='${user}' AND en_name='New category';`);
+    expect(
+      sql(
+        `SELECT sum(amount),sum(count) FROM public.aggregates WHERE user_id='${user}' AND type='expense' AND category_id IS NULL;`
+      )
+    ).toBe("23|4");
+    run(`DELETE FROM public.transactions WHERE user_id='${user}';`);
+    expect(
+      run(`SELECT earliest_transaction_date IS NULL FROM public.users WHERE id='${user}';`)
+    ).toBe("t");
+    expect(run(`SELECT count(*) FROM public.aggregates WHERE user_id='${user}';`)).toBe("0");
+    expect(
+      Number(run(`SELECT revision FROM public.transaction_revisions WHERE user_id='${user}';`))
+    ).toBeGreaterThan(1);
+    sql("DELETE FROM public.allowed_emails WHERE normalized_email='a@test';");
+    expect(run(`SELECT count(*) FROM public.users WHERE id='${user}';`)).toBe("0");
+    expect(() => run(create())).toThrow();
+    expect(() => run("SELECT public.rotate_api_token();")).toThrow();
+    expect(sql(authorize(token)).split("\n").at(-1)).toBe("SET");
   } finally {
     if (started)
       execFileSync("pg_ctl", ["-D", dataDir, "-m", "immediate", "-w", "stop"], { stdio: "pipe" });

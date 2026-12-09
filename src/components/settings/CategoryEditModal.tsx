@@ -149,7 +149,7 @@ export function CategoryEditModal({
               onChange={(e) => setEmoji(e.target.value)}
               placeholder={t("typeEmoji")}
               className="flex-1 min-h-[44px] rounded-xl border border-gray-400 dark:border-gray-500 hover:border-black dark:hover:border-gray-400 bg-white dark:bg-gray-900 px-4 py-2 text-gray-900 dark:text-gray-200 focus:outline-none"
-              maxLength={2}
+              maxLength={64}
               aria-label={t("emoji")}
             />
           </div>

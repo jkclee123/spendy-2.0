@@ -7,6 +7,7 @@
     "saving": "Saving...",
     "deleting": "Deleting...",
     "loading": "Loading...",
+    "retry": "Try again",
     "error": "Error",
     "success": "Success",
     "daysOfWeek": {
@@ -59,6 +60,7 @@
     "title": "Settings",
     "profile": "Profile",
     "language": "Language",
+    "languageSaveError": "Could not save your language preference.",
     "languageOptions": {
       "system": "System (Auto)",
       "en": "English",
@@ -66,6 +68,7 @@
     },
     "categorySettings": "Category Settings",
     "signOut": "Sign Out",
+    "signOutError": "Could not sign out. Please try again.",
     "pushNotifications": {
       "title": "Transaction notifications",
       "description": "Get a notification on this device when a transaction sent through Spendy API succeeds or fails.",
@@ -79,6 +82,8 @@
       "error": "Could not update notification settings. Please try again."
     },
     "apiToken": {
+      "unavailable": "No API token available",
+      "loadError": "Could not load the API token.",
       "title": "API Token",
       "description": "Use this token to create transactions via the external API",
       "copyToken": "Copy Token",
@@ -192,6 +197,7 @@
     "deleteConfirmTitle": "Delete Transaction?",
     "deleteConfirmMessage": "This action cannot be undone. The transaction of {{amount}} will be permanently removed.",
     "list": {
+      "loadFailed": "Could not load transactions.",
       "noTransactionsTitle": "No transactions",
       "noMatchingTitle": "No matching transactions",
       "noMatchingMessage": "Try adjusting your filters to see more transactions.",

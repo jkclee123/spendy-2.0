@@ -75,16 +75,25 @@ export function LanguageProvider({ children }: LanguageProviderProps) {
   });
 
   useEffect(() => {
+    let controller: AbortController | undefined;
     async function syncLanguage() {
-      if (!userId) {
-        setUserExists(null);
-        return;
-      }
+      if (!userId) return;
+      controller?.abort();
+      const request = new AbortController();
+      controller = request;
 
       // Fetch user's language preference and existence in a single query
-      const { data } = await supabase.from("users").select("id, lang").eq("id", userId).single();
-
+      const { data, error } = await supabase
+        .from("users")
+        .select("id, lang")
+        .eq("id", userId)
+        .abortSignal(AbortSignal.any([request.signal, AbortSignal.timeout(8000)]))
+        .maybeSingle();
+      if (request.signal.aborted) return;
+      setIsLanguageReady(true);
+      if (error) return; // Keep cached state on transport/API failure.
       setUserExists(data !== null);
+      if (!data) return;
 
       const raw = data?.lang;
       const validated =
@@ -93,22 +102,16 @@ export function LanguageProvider({ children }: LanguageProviderProps) {
           : "system";
       setUserPref(validated);
 
-      const resolvedLang = (() => {
-        if (validated !== "system") return validated as "en" | "zh-HK";
-        const browserLang = navigator.language;
-        return browserLang.startsWith("zh") ? "zh-HK" : "en";
-      })();
-
-      // Update cache and language if different from current
-      writeLangCache(userId, raw ?? "system");
-      if (i18n.language !== resolvedLang) {
-        await i18n.changeLanguage(resolvedLang);
-      }
-      setIsLanguageReady(true);
+      writeLangCache(userId, validated);
     }
 
-    syncLanguage();
-  }, [userId, i18n]);
+    void syncLanguage();
+    window.addEventListener("online", syncLanguage);
+    return () => {
+      controller?.abort();
+      window.removeEventListener("online", syncLanguage);
+    };
+  }, [userId]);
 
   // Keep a ref of the current preference so the realtime handler can cheaply
   // detect no-op echoes (e.g. the originating device receiving its own update).
@@ -171,7 +174,13 @@ export function LanguageProvider({ children }: LanguageProviderProps) {
       if (!userId) throw new Error("User not found");
       if (!VALID_LANG_VALUES.includes(newLang)) throw new Error("Invalid language");
 
-      await supabase.from("users").update({ lang: newLang }).eq("id", userId);
+      const { error } = await supabase
+        .from("users")
+        .update({ lang: newLang })
+        .eq("id", userId)
+        .select("id")
+        .single();
+      if (error) throw error;
 
       writeLangCache(userId, newLang);
       setUserPref(newLang);
@@ -179,10 +188,12 @@ export function LanguageProvider({ children }: LanguageProviderProps) {
     [userId]
   );
 
+  const value = useMemo(
+    () => ({ isLanguageReady, userExists, lang, userPreference, setUserPreference }),
+    [isLanguageReady, userExists, lang, userPreference, setUserPreference]
+  );
   return (
-    <LanguageReadyContext.Provider
-      value={{ isLanguageReady, userExists, lang, userPreference, setUserPreference }}
-    >
+    <LanguageReadyContext.Provider value={value}>
       <ToastProvider>{children}</ToastProvider>
     </LanguageReadyContext.Provider>
   );

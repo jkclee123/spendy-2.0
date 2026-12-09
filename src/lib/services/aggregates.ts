@@ -23,24 +23,15 @@ export async function getIncomeTotal(
   endYear: number,
   endMonth: number
 ): Promise<number> {
-  const { data, error } = await supabase
-    .from("aggregates")
-    .select("amount, year, month")
-    .eq("user_id", userId)
-    .eq("type", "income")
-    .gte("year", startYear)
-    .lte("year", endYear);
-
+  const { data, error } = await supabase.rpc("get_income_total", {
+    p_user_id: userId,
+    p_start_year: startYear,
+    p_start_month: startMonth,
+    p_end_year: endYear,
+    p_end_month: endMonth,
+  });
   if (error) throw error;
-  if (!data) return 0;
-  return (data as Array<{ amount: number | string; year: number; month: number }>).reduce(
-    (sum, row) => {
-      if (row.year === startYear && row.month < startMonth) return sum;
-      if (row.year === endYear && row.month > endMonth) return sum;
-      return sum + Number(row.amount);
-    },
-    0
-  );
+  return Number(data ?? 0);
 }
 
 export async function getExpensesByCategory(
@@ -140,16 +131,7 @@ export async function getEarliestAggregateYearMonth(
 }
 
 export async function listAvailableTransactionYears(userId: string): Promise<number[]> {
-  const { data, error } = await supabase
-    .from("aggregates")
-    .select("year")
-    .eq("user_id", userId)
-    .order("year", { ascending: true });
-
+  const { data, error } = await supabase.rpc("list_transaction_years", { p_user_id: userId });
   if (error) throw error;
-  if (!data) return [];
-
-  // Deduplicate years
-  const years = [...new Set(data.map((row: { year: number }) => row.year))];
-  return years;
+  return (data ?? []) as number[];
 }

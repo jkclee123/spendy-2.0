@@ -1,4 +1,13 @@
-import { createContext, useContext, useEffect, useState, ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  ReactNode,
+} from "react";
 import { Session, User as SupabaseUser } from "@supabase/supabase-js";
 import { useNavigate, useLocation } from "react-router-dom";
 import { supabase, getCachedSession } from "@/lib/supabase";
@@ -36,82 +45,90 @@ interface AuthProviderProps {
 }
 
 export function AuthProvider({ children }: AuthProviderProps) {
-  const cached = getCachedSession();
-  const [user, setUser] = useState<SupabaseUser | null>(cached?.user ?? null);
-  const [session, setSession] = useState<Session | null>(cached?.session ?? null);
-  const [isLoading, setIsLoading] = useState(!cached);
+  const [session, setSession] = useState<Session | null>(() => getCachedSession()?.session ?? null);
+  const [isLoading, setIsLoading] = useState(!session);
   const [authError, setAuthError] = useState<AuthError>(null);
+  const user = session?.user ?? null;
+  const clearingSession = useRef<Promise<void> | null>(null);
 
   useEffect(() => {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
       setSession(session);
-      setUser(session?.user ?? null);
       setIsLoading(false);
-
-      // Enforce the email allowlist on every session, not just signup. A user
-      // whose email is removed from allowed_emails still holds a valid auth.users
-      // row, so the signup trigger alone would not lock them out.
-      const email = session?.user?.email;
-      if (!email) return;
-      void supabase.rpc("is_email_allowed", { p_email: email }).then(({ data, error }) => {
-        if (error || data !== false) return;
-        setAuthError("not_allowed");
-        void disablePushNotifications(session.user.id)
-          .catch(() => {})
-          .finally(() => supabase.auth.signOut());
-      });
     });
 
     return () => subscription.unsubscribe();
   }, []);
 
-  const signInWithGoogle = async () => {
+  const clearAuthError = useCallback(() => setAuthError(null), []);
+  const signInWithGoogle = useCallback(async () => {
     setAuthError(null);
-    await supabase.auth.signInWithOAuth({
+    const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
         redirectTo: window.location.origin,
       },
     });
-  };
+    if (error) throw error;
+  }, []);
 
-  const signOutHandler = async () => {
-    if (user) await disablePushNotifications(user.id).catch(() => {});
-
-    // Clear app caches to prevent data leaking to another user
-    const keysToRemove: string[] = [];
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (
-        key &&
-        (key.startsWith("spendy:txn-cache:") ||
-          key.startsWith("spendy:cat-cache:") ||
-          key.startsWith("spendy:lang-pref:"))
-      ) {
-        keysToRemove.push(key);
+  const userId = user?.id;
+  const signOutHandler = useCallback(() => {
+    if (clearingSession.current) return clearingSession.current;
+    clearingSession.current = (async () => {
+      if (userId) await disablePushNotifications(userId).catch(() => {});
+      try {
+        const prefixes = ["spendy:txn-cache:", "spendy:cat-cache:", "spendy:lang-pref:"];
+        for (let i = localStorage.length - 1; i >= 0; i--) {
+          const key = localStorage.key(i);
+          if (key && prefixes.some((prefix) => key.startsWith(prefix))) {
+            localStorage.removeItem(key);
+          }
+        }
+      } catch {
+        // Storage being unavailable must not prevent sign-out.
       }
-    }
-    keysToRemove.forEach((key) => localStorage.removeItem(key));
-    await supabase.auth.signOut();
-  };
+      const { error } = await supabase.auth.signOut({ scope: "local" });
+      if (error) throw error;
+    })().finally(() => {
+      clearingSession.current = null;
+    });
+    return clearingSession.current;
+  }, [userId]);
 
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        session,
-        isLoading,
-        authError,
-        clearAuthError: () => setAuthError(null),
-        signInWithGoogle,
-        signOut: signOutHandler,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
+  useEffect(() => {
+    const email = session?.user.email;
+    if (!email) return;
+    const controller = new AbortController();
+    // Run after the auth callback returns: Supabase can hold its auth lock
+    // while calling subscribers. Actual authorization is enforced by RLS.
+    void supabase
+      .rpc("is_email_allowed", { p_email: email })
+      .abortSignal(controller.signal)
+      .then(({ data, error }) => {
+        if (controller.signal.aborted || error || data !== false) return;
+        setAuthError("not_allowed");
+        void signOutHandler().catch(() => {});
+      });
+    return () => controller.abort();
+  }, [session, signOutHandler]);
+
+  const value = useMemo(
+    () => ({
+      user,
+      session,
+      isLoading,
+      authError,
+      clearAuthError,
+      signInWithGoogle,
+      signOut: signOutHandler,
+    }),
+    [user, session, isLoading, authError, clearAuthError, signInWithGoogle, signOutHandler]
   );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 /**
@@ -119,7 +136,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
  * Also signs out automatically if the authenticated user has no DB record.
  */
 export function ProtectedRoute({ children }: { children: ReactNode }) {
-  const { user, isLoading, signOut } = useAuth();
+  const { user, isLoading, authError, signOut } = useAuth();
   const { userExists } = useLanguageReady();
   const navigate = useNavigate();
   const location = useLocation();
@@ -132,7 +149,7 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (userExists === false) {
-      signOut();
+      void signOut().catch(() => {});
     }
   }, [userExists, signOut]);
 
@@ -140,7 +157,7 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
     return null;
   }
 
-  if (!user) {
+  if (!user || userExists === false || authError === "not_allowed") {
     return null;
   }
 

@@ -81,9 +81,10 @@ vi.mock("@/hooks/useLanguage", () => ({ useLanguage: () => ({ lang: "en" }) }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock("@/lib/catCache", () => ({ readCatCache: () => null, writeCatCache: vi.fn() }));
 vi.mock("@/lib/services/categories", () => ({
-  listActiveByUser: async () => [
-    { id: "food", type: "expense", en_name: "Food" },
-    { id: "salary", type: "income", en_name: "Salary" },
+  listByUser: async () => [
+    { id: "food", type: "expense", en_name: "Food", is_active: true },
+    { id: "salary", type: "income", en_name: "Salary", is_active: true },
+    { id: "old", type: "income", en_name: "Old", is_active: false },
   ],
 }));
 vi.mock("@/lib/services/aggregates", () => ({

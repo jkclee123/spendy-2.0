@@ -1,5 +1,5 @@
 /* eslint-disable no-console -- Supabase captures delivery errors in the Edge Function logs. */
-import type { SupabaseClient } from "https://esm.sh/@supabase/supabase-js@2";
+import type { SupabaseClient } from "npm:@supabase/supabase-js@2.120.0";
 // @ts-types="npm:@types/web-push@3.6.4"
 import webPush from "npm:web-push@3.6.7";
 

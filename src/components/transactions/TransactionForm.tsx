@@ -9,25 +9,7 @@ import { useLanguage } from "@/hooks/useLanguage";
 import { useUserCategories } from "@/hooks/useUserCategories";
 import { useAuth } from "@/lib/auth";
 import * as transactionService from "@/lib/services/transactions";
-
-function evaluateFormula(formula: string): number | null {
-  const sanitized = formula.replace(/\s/g, "");
-  const normalized = sanitized.replace(/×/g, "*").replace(/÷/g, "/");
-  if (!/^[\d+\-*/.]+$/.test(normalized)) return null;
-  if (/[+*/]{2,}/.test(normalized) || /[+\-*/]$/.test(normalized) || /^[*/]/.test(normalized))
-    return null;
-  const parts = normalized.split(/[+\-*/]/);
-  for (const part of parts) {
-    if (part.split(".").length > 2) return null;
-  }
-  try {
-    const result = new Function("return " + normalized)();
-    if (typeof result !== "number" || !isFinite(result) || isNaN(result)) return null;
-    return Math.round(result * 100) / 100;
-  } catch {
-    return null;
-  }
-}
+import { evaluateFormula } from "@/lib/evaluateFormula";
 
 function parseDatetimeLocal(value: string): number | null {
   if (!value) return null;
@@ -176,7 +158,9 @@ export function TransactionForm({
       const timezoneOffset = -new Date().getTimezoneOffset();
 
       if (isEditMode && initialData) {
-        const parsedTimestamp = createdAt ? parseDatetimeLocal(createdAt) : initialData.created_at;
+        const parsedTimestamp = dateModified
+          ? parseDatetimeLocal(createdAt)
+          : initialData.created_at;
         await transactionService.updateTransaction({
           id: initialData.id,
           userId,
@@ -332,8 +316,9 @@ export function TransactionForm({
               onClick={() => {
                 const input = amountInputRef.current;
                 if (input) {
-                  const start = input.selectionStart || amount.length;
-                  const newValue = amount.slice(0, start) + char + amount.slice(start);
+                  const start = input.selectionStart ?? amount.length;
+                  const end = input.selectionEnd ?? start;
+                  const newValue = amount.slice(0, start) + char + amount.slice(end);
                   setAmount(newValue);
                   input.focus();
                   setTimeout(() => {

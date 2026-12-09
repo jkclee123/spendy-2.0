@@ -48,6 +48,13 @@ export async function getPushSettings(userId: string): Promise<PushSettings> {
     atob(publicKey.replace(/-/g, "+").replace(/_/g, "/")),
     (character) => character.charCodeAt(0)
   );
+  // A service worker registration belongs to the browser, not the account.
+  // Don't try to upsert a previous user's endpoint through owner-only RLS.
+  if (subscription) {
+    if (!(await subscription.unsubscribe())) throw new Error("Couldn't reset push subscription");
+    const notifications = await registration.getNotifications();
+    notifications.forEach((notification) => notification.close());
+  }
   return { registration, enabled, applicationServerKey };
 }
 

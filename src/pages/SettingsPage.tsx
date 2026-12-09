@@ -10,11 +10,13 @@ import { ApiTokenDisplay } from "@/components/settings/ApiTokenDisplay";
 import { IosShortcutDownload } from "@/components/settings/IosShortcutDownload";
 import { PushNotificationSettings } from "@/components/settings/PushNotificationSettings";
 import { LogOut } from "lucide-react";
+import { useToast } from "@/components/ui/Toast";
 
 export function SettingsPage() {
   const { t } = useTranslation("settings");
   const { user, signOut } = useAuth();
   const { userPreference, setUserPreference, isLoading } = useLanguage();
+  const { showToast } = useToast();
 
   if (!user) return null;
 
@@ -64,7 +66,12 @@ export function SettingsPage() {
           <CardTitle>{t("language")}</CardTitle>
         </CardHeader>
         <CardContent>
-          <LanguageSelect value={userPreference} onChange={setUserPreference} />
+          <LanguageSelect
+            value={userPreference}
+            onChange={(lang) => {
+              void setUserPreference(lang).catch(() => showToast(t("languageSaveError"), "error"));
+            }}
+          />
         </CardContent>
       </Card>
 
@@ -79,7 +86,7 @@ export function SettingsPage() {
       {/* Sign Out */}
       <Button
         variant="outline"
-        onClick={signOut}
+        onClick={() => void signOut().catch(() => showToast(t("signOutError"), "error"))}
         className="w-full dark:hover:text-red-500 text-red-600 dark:text-red-400 hover:text-red-500"
       >
         <LogOut className="size-4" />

@@ -7,6 +7,8 @@ import * as aggregatesService from "@/lib/services/aggregates";
 import { RATIO_CHART_COLORS } from "@/lib/ratioPalette";
 import { useLanguage } from "@/hooks/useLanguage";
 import type { CategoryAggregation } from "@/types";
+import { useChartPeriod } from "@/hooks/useChartPeriod";
+import { formatCurrency } from "@/lib/currency";
 
 /** Inclusive month range; months are 1-indexed to match the RPC contract. */
 export interface PeriodRange {
@@ -64,15 +66,6 @@ function formatDate(year: number, month: number, day: number): string {
   return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
-function formatCurrency(value: number): string {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(value);
-}
-
 /**
  * Horizontal bar breakdown of a total over a selectable period.
  *
@@ -90,9 +83,7 @@ export function RatioChart({ userId, className = "" }: RatioChartProps) {
   const yearParam = "catYear";
   const allTimeParam = "catAllTime";
 
-  const [currentYearMonth, setCurrentYearMonth] = useState<
-    { year: number; month: number } | undefined
-  >(undefined);
+  const currentYearMonth = useChartPeriod(userId);
   const [earliestYearMonth, setEarliestYearMonth] = useState<
     { year: number; month: number } | null | undefined
   >(undefined);
@@ -100,17 +91,18 @@ export function RatioChart({ userId, className = "" }: RatioChartProps) {
 
   useEffect(() => {
     if (!userId) return;
-    aggregatesService
-      .getCurrentUserYearMonth(userId)
-      .then(setCurrentYearMonth)
-      .catch(() => {
-        const now = new Date();
-        setCurrentYearMonth({ year: now.getFullYear(), month: now.getMonth() });
-      });
+    let active = true;
     aggregatesService
       .getEarliestAggregateYearMonth(userId)
-      .then((ym) => setEarliestYearMonth(ym))
-      .catch(() => setEarliestYearMonth(null));
+      .then((ym) => {
+        if (active) setEarliestYearMonth(ym);
+      })
+      .catch(() => {
+        if (active) setEarliestYearMonth(null);
+      });
+    return () => {
+      active = false;
+    };
   }, [userId]);
 
   // Read the values, not the URLSearchParams object: react-router hands every
@@ -356,7 +348,7 @@ export function RatioChart({ userId, className = "" }: RatioChartProps) {
           (lang === "zh-HK" ? item.zh_name || item.en_name : item.en_name || item.zh_name) ||
           t("uncategorized"),
         emoji: item.emoji,
-        total: item.total,
+        total: Number(item.total),
         filterValue: item.category_id,
         fill: palette[index % palette.length],
       }));
@@ -504,7 +496,8 @@ export function RatioChart({ userId, className = "" }: RatioChartProps) {
                 (items ?? []).reduce(
                   (net, categories, index) =>
                     net +
-                    categories.reduce((sum, item) => sum + item.total, 0) * (index === 0 ? -1 : 1),
+                    categories.reduce((sum, item) => sum + Number(item.total), 0) *
+                      (index === 0 ? -1 : 1),
                   0
                 )
               )}

@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { SwipeableCard } from "@/components/ui/SwipeableCard";
 import type { TransactionWithCategory } from "@/types";
+import { formatCurrency } from "@/lib/currency";
 
 interface TransactionCardProps {
   transaction: TransactionWithCategory;
@@ -12,12 +13,7 @@ export function TransactionCard({ transaction, onClick, onDelete }: TransactionC
   const { t, i18n } = useTranslation("transactions");
   const { t: tCommon } = useTranslation("common");
 
-  const formattedAmount = new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  }).format(transaction.amount);
+  const formattedAmount = formatCurrency(transaction.amount);
 
   const date = new Date(transaction.created_at);
   const formattedTime = date.toLocaleTimeString(undefined, {

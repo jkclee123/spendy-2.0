@@ -48,8 +48,9 @@ function transactions(count: number, start = 0): TransactionWithCategory[] {
   }));
 }
 
-function page(data: TransactionWithCategory[], hasMore = false, offset = 0) {
-  return { data, hasMore, nextOffset: offset + data.length };
+function page(data: TransactionWithCategory[], hasMore = false) {
+  const last = data.at(-1);
+  return { data, hasMore, nextCursor: last ? { createdAt: last.created_at, id: last.id } : null };
 }
 
 async function renderList(props: Partial<Parameters<typeof TransactionList>[0]> = {}) {
@@ -127,7 +128,7 @@ describe("TransactionList lifecycle recovery", () => {
     await advanceDebounce();
 
     expect(mocks.list).toHaveBeenCalledTimes(1);
-    expect(mocks.list).toHaveBeenCalledWith(expect.objectContaining({ offset: 0, limit: 20 }));
+    expect(mocks.list).toHaveBeenCalledWith(expect.objectContaining({ cursor: null, limit: 20 }));
     expect(screen.getByText("API transaction")).toBeTruthy();
     expect(mocks.channel).toHaveBeenCalledTimes(2);
   });
@@ -154,11 +155,17 @@ describe("TransactionList lifecycle recovery", () => {
     const rows = transactions(45);
     mocks.list
       .mockResolvedValueOnce(page(rows.slice(0, 20), true))
-      .mockResolvedValueOnce(page(rows.slice(20, 40), true, 20))
-      .mockResolvedValueOnce(page(rows.slice(40), false, 40));
+      .mockResolvedValueOnce(page(rows.slice(20, 40), true))
+      .mockResolvedValueOnce(page(rows.slice(40)));
     await renderList();
     await loadMore();
     await loadMore();
+    expect(mocks.list).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        cursor: { createdAt: rows[19].created_at, id: rows[19].id },
+      })
+    );
     expect(screen.getAllByTestId("transaction-row")).toHaveLength(45);
     mocks.list.mockClear().mockResolvedValue(page(rows));
 
@@ -166,7 +173,7 @@ describe("TransactionList lifecycle recovery", () => {
     await advanceDebounce();
 
     expect(mocks.list).toHaveBeenCalledTimes(1);
-    expect(mocks.list).toHaveBeenCalledWith(expect.objectContaining({ offset: 0, limit: 45 }));
+    expect(mocks.list).toHaveBeenCalledWith(expect.objectContaining({ cursor: null, limit: 45 }));
     expect(screen.getAllByTestId("transaction-row")).toHaveLength(45);
     expect(screen.queryByRole("status")).toBeNull();
   });
@@ -187,7 +194,7 @@ describe("TransactionList lifecycle recovery", () => {
     await advanceDebounce();
 
     expect(mocks.list).toHaveBeenLastCalledWith(
-      expect.objectContaining({ type: "expense", offset: 0, limit: 20 })
+      expect.objectContaining({ type: "expense", cursor: null, limit: 20 })
     );
     expect(screen.getAllByTestId("transaction-row")).toHaveLength(3);
     expect(screen.queryByRole("status")).toBeNull();

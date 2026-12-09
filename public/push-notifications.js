@@ -1,7 +1,14 @@
 self.addEventListener("push", (event) => {
   if (!event.data) return;
 
-  const { title, body } = event.data.json();
+  let payload;
+  try {
+    payload = event.data.json();
+  } catch {
+    return;
+  }
+  if (!payload || typeof payload !== "object") return;
+  const { title, body } = payload;
   if (typeof title !== "string" || typeof body !== "string") return;
 
   event.waitUntil(

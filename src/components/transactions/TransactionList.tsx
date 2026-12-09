@@ -8,7 +8,9 @@ import { Modal } from "@/components/ui/Modal";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import { useToast } from "@/components/ui/Toast";
 import * as transactionService from "@/lib/services/transactions";
+import type { TransactionCursor } from "@/lib/services/transactions";
 import { supabase } from "@/lib/supabase";
+import { formatCurrency, formatSignedCurrency } from "@/lib/currency";
 
 interface TransactionListProps {
   userId: string;
@@ -24,7 +26,7 @@ interface TransactionListProps {
 }
 
 const PAGE_SIZE = 20;
-const RECONNECT_DEBOUNCE_MS = 500;
+const REFRESH_DEBOUNCE_MS = 500;
 
 interface Filters {
   type?: "expense" | "income";
@@ -34,18 +36,6 @@ interface Filters {
   maxAmount?: number;
   startDate?: number;
   endDate?: number;
-}
-
-function matchesFilters(t: TransactionWithCategory, filters: Filters): boolean {
-  if (filters.type && t.type !== filters.type) return false;
-  if (filters.nameSearch && !t.name?.toLowerCase().includes(filters.nameSearch.toLowerCase()))
-    return false;
-  if (filters.category && t.category_id !== filters.category) return false;
-  if (filters.minAmount !== undefined && t.amount < filters.minAmount) return false;
-  if (filters.maxAmount !== undefined && t.amount > filters.maxAmount) return false;
-  if (filters.startDate !== undefined && t.created_at < filters.startDate) return false;
-  if (filters.endDate !== undefined && t.created_at > filters.endDate) return false;
-  return true;
 }
 
 function formatDateHeader(timestamp: number, t: (key: string) => string): string {
@@ -68,15 +58,8 @@ function getDateKey(timestamp: number): string {
 
 function calculateDailyTotal(transactions: TransactionWithCategory[]): number {
   return transactions.reduce((total, t) => {
-    return t.type === "expense" ? total - t.amount : total + t.amount;
+    return t.type === "expense" ? total - Number(t.amount) : total + Number(t.amount);
   }, 0);
-}
-
-function formatAmount(amount: number): string {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-  }).format(amount);
 }
 
 function groupTransactionsByDate(
@@ -149,254 +132,184 @@ export function TransactionList({
   startDate,
   endDate,
 }: TransactionListProps) {
-  const observerRef = useRef<IntersectionObserver | null>(null);
   const loadMoreRef = useRef<HTMLDivElement>(null);
   const { showToast } = useToast();
   const { t } = useTranslation("transactions");
   const { t: tcommon } = useTranslation("common");
 
   const [transactions, setTransactions] = useState<TransactionWithCategory[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [phase, setPhase] = useState<"initial" | "refresh" | "append" | null>("initial");
+  const [failed, setFailed] = useState(false);
   const [hasMore, setHasMore] = useState(false);
-  const [offset, setOffset] = useState(0);
   const [deleteTarget, setDeleteTarget] = useState<TransactionWithCategory | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [reconnectKey, setReconnectKey] = useState(0);
-  const fetchGenRef = useRef(0);
-  const fetchCountRef = useRef(0);
-  const channelDroppedRef = useRef(false);
-  const transactionsLenRef = useRef(0);
-  const prevReconnectKeyRef = useRef(0);
+  const request = useRef<AbortController | null>(null);
+  const cursor = useRef<TransactionCursor | null>(null);
+  const loaded = useRef<TransactionWithCategory[]>([]);
+  const cacheable = !hasActiveFilters({
+    type,
+    nameSearch,
+    category,
+    minAmount,
+    maxAmount,
+    startDate,
+    endDate,
+  });
 
-  // iOS can suspend realtime without reporting a drop. Always recover on resume,
-  // coalescing lifecycle events so one resume only recreates the channel once.
-  useEffect(() => {
-    let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
-    const bump = () => {
-      clearTimeout(reconnectTimer);
-      reconnectTimer = setTimeout(() => {
-        setReconnectKey((k) => k + 1);
-      }, RECONNECT_DEBOUNCE_MS);
-    };
-    const onVisible = () => {
-      if (document.visibilityState === "visible") bump();
-    };
-    const onPageShow = (event: PageTransitionEvent) => {
-      if (event.persisted) bump();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("pageshow", onPageShow);
-    window.addEventListener("online", bump);
-    return () => {
-      clearTimeout(reconnectTimer);
-      document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("pageshow", onPageShow);
-      window.removeEventListener("online", bump);
-    };
-  }, []);
-
-  useEffect(() => {
-    transactionsLenRef.current = transactions.length;
-  }, [transactions]);
-
-  // Fetch transactions
   const fetchTransactions = useCallback(
-    async (currentOffset: number, append: boolean, limitOverride?: number) => {
-      const gen = ++fetchGenRef.current;
-      fetchCountRef.current += 1;
-      if (fetchCountRef.current === 1) onLoadingChange?.(true);
+    async (mode: "initial" | "refresh" | "append") => {
+      if (mode === "append" && (request.current || !cursor.current)) return;
+      request.current?.abort();
+      const controller = new AbortController();
+      request.current = controller;
+      setPhase(mode);
+      setFailed(false);
+      onLoadingChange?.(true);
       try {
-        const limit = limitOverride ?? PAGE_SIZE;
-        const result = await transactionService.listTransactionsPaginated({
-          userId,
-          type,
-          nameSearch,
-          categoryId: category,
-          startDate,
-          endDate,
-          minAmount,
-          maxAmount,
-          limit,
-          offset: currentOffset,
-        });
-
-        if (fetchGenRef.current !== gen) return; // stale response — discard
-
-        if (append) {
-          setTransactions((prev) => [...prev, ...result.data]);
-        } else {
-          setTransactions(result.data);
-        }
-        setHasMore(result.hasMore);
-        setOffset(result.nextOffset);
-
-        // Cache unfiltered first page
-        if (
-          currentOffset === 0 &&
-          !hasActiveFilters({
+        const append = mode === "append";
+        let after = append ? cursor.current : null;
+        const target = mode === "refresh" ? Math.max(loaded.current.length, PAGE_SIZE) : PAGE_SIZE;
+        const rows = new Map<string, TransactionWithCategory>();
+        let more: boolean;
+        do {
+          const page = await transactionService.listTransactionsPaginated({
+            userId,
             type,
             nameSearch,
-            category,
-            minAmount,
-            maxAmount,
+            categoryId: category,
             startDate,
             endDate,
-          })
-        ) {
-          writeCache(userId, result.data, result.hasMore);
+            minAmount,
+            maxAmount,
+            limit: Math.min(target - rows.size, 100),
+            cursor: after,
+            signal: controller.signal,
+          });
+          if (controller.signal.aborted) return;
+          page.data.forEach((row) => rows.set(row.id, row));
+          after = page.nextCursor;
+          more = page.hasMore;
+        } while (mode === "refresh" && more && after && rows.size < target);
+
+        const next = [...rows.values()];
+        if (append) {
+          const existingIds = new Set(loaded.current.map(({ id }) => id));
+          loaded.current = [...loaded.current, ...next.filter(({ id }) => !existingIds.has(id))];
+        } else {
+          loaded.current = next;
+          if (cacheable)
+            writeCache(userId, next.slice(0, PAGE_SIZE), more || next.length > PAGE_SIZE);
         }
-      } catch (error) {
-        // eslint-disable-next-line no-console
-        console.error("Failed to fetch transactions:", error);
+        cursor.current = after;
+        setTransactions(loaded.current);
+        setHasMore(more);
+      } catch {
+        if (!controller.signal.aborted) setFailed(true);
       } finally {
-        fetchCountRef.current -= 1;
-        if (fetchCountRef.current === 0) onLoadingChange?.(false);
+        if (request.current === controller) {
+          request.current = null;
+          setPhase(null);
+          onLoadingChange?.(false);
+        }
       }
     },
-    [userId, type, nameSearch, category, startDate, endDate, minAmount, maxAmount, onLoadingChange]
+    [
+      userId,
+      type,
+      nameSearch,
+      category,
+      startDate,
+      endDate,
+      minAmount,
+      maxAmount,
+      cacheable,
+      onLoadingChange,
+    ]
   );
 
-  // Initial load and refetch when filters change
   useEffect(() => {
-    const isReconnect = prevReconnectKeyRef.current !== reconnectKey;
-    prevReconnectKeyRef.current = reconnectKey;
-
-    // On reconnect, refetch the full currently-loaded range so the DOM length —
-    // and therefore the user's scroll position — is preserved.
-    if (isReconnect) {
-      fetchTransactions(0, false, Math.max(transactionsLenRef.current, PAGE_SIZE));
-      return;
+    const cached = cacheable ? readCache(userId) : null;
+    if (cached) {
+      loaded.current = cached.data.slice(0, PAGE_SIZE);
+      setTransactions(loaded.current);
     }
+    void fetchTransactions(cached?.data.length ? "refresh" : "initial");
 
-    setOffset(0);
-    const filtersActive = hasActiveFilters({
-      type,
-      nameSearch,
-      category,
-      minAmount,
-      maxAmount,
-      startDate,
-      endDate,
-    });
-
-    if (!filtersActive) {
-      const cached = readCache(userId);
-      if (cached) {
-        setTransactions(cached.data);
-        setHasMore(cached.hasMore);
-        setOffset(cached.data.length);
-        setIsLoading(false);
-        // Silently refresh in background (no spinner)
-        fetchTransactions(0, false);
-        return;
-      }
-    }
-
-    setIsLoading(true);
-    fetchTransactions(0, false).finally(() => setIsLoading(false));
-  }, [
-    fetchTransactions,
-    reconnectKey,
-    userId,
-    type,
-    nameSearch,
-    category,
-    minAmount,
-    maxAmount,
-    startDate,
-    endDate,
-  ]);
-
-  // Realtime subscription
-  useEffect(() => {
     let active = true;
-    let hadDrop = false;
-    const filters: Filters = {
-      type,
-      nameSearch,
-      category,
-      minAmount,
-      maxAmount,
-      startDate,
-      endDate,
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let reconnect = false;
+    let disconnect: (() => void) | undefined;
+    const scheduleRefresh = (reconnectChannel = false) => {
+      if (!active) return;
+      reconnect ||= reconnectChannel;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (reconnect) {
+          disconnect?.();
+          disconnect = subscribe();
+          reconnect = false;
+        }
+        void fetchTransactions("refresh");
+      }, REFRESH_DEBOUNCE_MS);
     };
-
-    const channel = supabase
-      .channel(`transactions:${userId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "transactions",
-          filter: `user_id=eq.${userId}`,
-        },
-        async (payload) => {
-          clearCache(userId);
-          if (payload.eventType === "INSERT") {
-            const newTx = await transactionService.getTransactionById(payload.new.id as string);
-            if (newTx && matchesFilters(newTx, filters)) {
-              setTransactions((prev) => {
-                if (prev.some((t) => t.id === newTx.id)) return prev;
-                return [newTx, ...prev];
-              });
+    const onVisible = () => {
+      if (document.visibilityState === "visible") scheduleRefresh(true);
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) scheduleRefresh(true);
+    };
+    const onOnline = () => scheduleRefresh(true);
+    function subscribe() {
+      let subscribed = true;
+      let dropped = false;
+      const channel = supabase
+        .channel(`transaction-revisions:${userId}:${Math.random().toString(36).slice(2)}`)
+        .on(
+          "postgres_changes",
+          {
+            event: "*",
+            schema: "public",
+            table: "transaction_revisions",
+            filter: `user_id=eq.${userId}`,
+          },
+          () => {
+            if (!subscribed) return;
+            clearCache(userId);
+            scheduleRefresh();
+          }
+        )
+        .subscribe((status) => {
+          if (!subscribed) return;
+          if (status === "SUBSCRIBED") {
+            if (dropped && !reconnect) {
+              clearTimeout(timer);
+              void fetchTransactions("refresh");
             }
-          } else if (payload.eventType === "UPDATE") {
-            const updatedTx = await transactionService.getTransactionById(payload.new.id as string);
-            setTransactions((prev) => {
-              const exists = prev.some((t) => t.id === payload.new.id);
-              if (!updatedTx || !matchesFilters(updatedTx, filters)) {
-                return prev.filter((t) => t.id !== payload.new.id);
-              }
-              if (exists) {
-                return prev.map((t) => (t.id === updatedTx.id ? updatedTx : t));
-              }
-              return prev;
-            });
-          } else if (payload.eventType === "DELETE") {
-            setTransactions((prev) => prev.filter((t) => t.id !== payload.old.id));
+            dropped = false;
+          } else {
+            dropped = true;
           }
-        }
-      )
-      .subscribe((status) => {
-        if (!active) return;
-        if (status === "SUBSCRIBED") {
-          if (channelDroppedRef.current || hadDrop) {
-            fetchTransactions(0, false, Math.max(transactionsLenRef.current, PAGE_SIZE));
-          }
-          channelDroppedRef.current = false;
-          hadDrop = false;
-        } else if (status === "TIMED_OUT" || status === "CLOSED" || status === "CHANNEL_ERROR") {
-          channelDroppedRef.current = true;
-          hadDrop = true;
-        }
-      });
-
+        });
+      return () => {
+        subscribed = false;
+        void supabase.removeChannel(channel);
+      };
+    }
+    disconnect = subscribe();
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("pageshow", onPageShow);
+    window.addEventListener("online", onOnline);
     return () => {
       active = false;
-      supabase.removeChannel(channel);
+      clearTimeout(timer);
+      request.current?.abort();
+      request.current = null;
+      disconnect?.();
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("pageshow", onPageShow);
+      window.removeEventListener("online", onOnline);
     };
-  }, [
-    userId,
-    type,
-    nameSearch,
-    category,
-    minAmount,
-    maxAmount,
-    startDate,
-    endDate,
-    reconnectKey,
-    fetchTransactions,
-  ]);
-
-  // Load more
-  const loadMore = useCallback(async () => {
-    if (isLoadingMore || !hasMore) return;
-    setIsLoadingMore(true);
-    await fetchTransactions(offset, true);
-    setIsLoadingMore(false);
-  }, [isLoadingMore, hasMore, offset, fetchTransactions]);
+  }, [userId, cacheable, fetchTransactions]);
 
   const handleDeleteRequest = useCallback((transaction: TransactionWithCategory) => {
     setDeleteTarget(transaction);
@@ -408,7 +321,9 @@ export function TransactionList({
     try {
       await transactionService.deleteTransaction({ id: deleteTarget.id, userId });
       clearCache(userId);
-      setTransactions((prev) => prev.filter((t) => t.id !== deleteTarget.id));
+      loaded.current = loaded.current.filter((t) => t.id !== deleteTarget.id);
+      setTransactions(loaded.current);
+      void fetchTransactions("refresh");
       setDeleteTarget(null);
       showToast(t("successMessages.deleted"), "success");
     } catch (error) {
@@ -417,38 +332,24 @@ export function TransactionList({
     } finally {
       setIsDeleting(false);
     }
-  }, [deleteTarget, showToast, t, userId]);
+  }, [deleteTarget, fetchTransactions, showToast, t, userId]);
 
   const handleCloseDeleteModal = useCallback(() => {
     setDeleteTarget(null);
   }, []);
 
-  // Intersection observer for infinite scroll
-  const handleObserver = useCallback(
-    (entries: IntersectionObserverEntry[]) => {
-      const target = entries[0];
-      if (target.isIntersecting && hasMore && !isLoadingMore) {
-        loadMore();
-      }
-    },
-    [hasMore, isLoadingMore, loadMore]
-  );
-
   useEffect(() => {
     const element = loadMoreRef.current;
-    if (!element) return;
-
-    observerRef.current = new IntersectionObserver(handleObserver, {
-      root: null,
-      rootMargin: "100px",
-      threshold: 0,
-    });
-    observerRef.current.observe(element);
-
-    return () => {
-      if (observerRef.current) observerRef.current.disconnect();
-    };
-  }, [handleObserver]);
+    if (!element || !hasMore || phase || failed) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) void fetchTransactions("append");
+      },
+      { rootMargin: "100px" }
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [hasMore, phase, failed, fetchTransactions]);
 
   const groupedTransactions = useMemo(() => {
     return groupTransactionsByDate(transactions);
@@ -458,7 +359,7 @@ export function TransactionList({
     return Array.from(groupedTransactions.keys()).sort((a, b) => b.localeCompare(a));
   }, [groupedTransactions]);
 
-  if (isLoading) {
+  if (phase === "initial") {
     return (
       <div className="flex min-h-[50vh] items-center justify-center">
         <LoadingSpinner size="lg" />
@@ -466,7 +367,24 @@ export function TransactionList({
     );
   }
 
+  const retry = failed && (
+    <div role="alert" className="space-y-2 py-4 text-center">
+      <p>{t("list.loadFailed")}</p>
+      <Button variant="outline" onClick={() => void fetchTransactions("refresh")}>
+        {tcommon("retry")}
+      </Button>
+    </div>
+  );
+
+  if (transactions.length === 0 && phase === "refresh") {
+    return (
+      <div className="flex justify-center py-12">
+        <LoadingSpinner size="lg" />
+      </div>
+    );
+  }
   if (transactions.length === 0) {
+    if (failed) return retry;
     return <EmptyState t={t} />;
   }
 
@@ -493,13 +411,7 @@ export function TransactionList({
                         : "text-green-500 dark:text-green-400"
                     }`}
                   >
-                    {new Intl.NumberFormat("en-US", {
-                      style: "currency",
-                      currency: "USD",
-                      signDisplay: "always",
-                      minimumFractionDigits: 2,
-                      maximumFractionDigits: 2,
-                    }).format(dailyTotal)}
+                    {formatSignedCurrency(dailyTotal)}
                   </span>
                 </div>
 
@@ -521,12 +433,13 @@ export function TransactionList({
         })}
 
         <div ref={loadMoreRef} className="py-4">
-          {isLoadingMore && (
+          {phase === "append" && (
             <div className="flex items-center justify-center">
               <LoadingSpinner size="md" />
             </div>
           )}
         </div>
+        {retry}
       </div>
 
       <Modal
@@ -537,7 +450,7 @@ export function TransactionList({
       >
         <div className="space-y-4">
           <p className="text-gray-700 dark:text-gray-300">
-            {t("deleteConfirmMessage", { amount: formatAmount(deleteTarget?.amount ?? 0) })}
+            {t("deleteConfirmMessage", { amount: formatCurrency(deleteTarget?.amount ?? 0) })}
           </p>
           <div className="flex gap-3 justify-end">
             <Button variant="outline" onClick={handleCloseDeleteModal} disabled={isDeleting}>

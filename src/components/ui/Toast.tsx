@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState, useCallback, ReactNode } from "react";
+import { createContext, useContext, useState, useCallback, useMemo, ReactNode } from "react";
 
 type ToastType = "success" | "error" | "info" | "warning";
 
@@ -12,7 +12,6 @@ interface Toast {
 }
 
 interface ToastContextValue {
-  toasts: Toast[];
   showToast: (message: string, type?: ToastType, duration?: number) => void;
   dismissToast: (id: string) => void;
 }
@@ -61,8 +60,9 @@ export function ToastProvider({ children }: ToastProviderProps) {
     [dismissToast]
   );
 
+  const value = useMemo(() => ({ showToast, dismissToast }), [showToast, dismissToast]);
   return (
-    <ToastContext.Provider value={{ toasts, showToast, dismissToast }}>
+    <ToastContext.Provider value={value}>
       {children}
       <ToastContainer toasts={toasts} onDismiss={dismissToast} />
     </ToastContext.Provider>

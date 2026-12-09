@@ -5,6 +5,7 @@ import type { UserCategory } from "@/types";
 import { Button } from "@/components/ui/Button";
 import { CategoryDropdown } from "@/components/ui/CategoryDropdown";
 import { useLanguage } from "@/hooks/useLanguage";
+import { filterDate } from "@/lib/transactionFilters";
 
 export interface TransactionFiltersState {
   type: "all" | "expense" | "income";
@@ -20,22 +21,13 @@ interface TransactionFiltersProps {
   categories: UserCategory[];
   filters: TransactionFiltersState;
   onFiltersChange: (filters: TransactionFiltersState) => void;
-  onApply: () => void;
   onAutoApply: (newFilters: TransactionFiltersState) => void;
   onClear: () => void;
   defaultExpanded?: boolean;
+  locationKey: string;
 }
 
 const VALID_TYPES = ["all", "expense", "income"] as const;
-
-function isValidDateString(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const [year, month, day] = value.split("-").map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return (
-    date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
-  );
-}
 
 export function TransactionFilters({
   categories,
@@ -44,13 +36,12 @@ export function TransactionFilters({
   onAutoApply,
   onClear,
   defaultExpanded = false,
+  locationKey,
 }: TransactionFiltersProps) {
   const { t } = useTranslation("transactions");
   const { lang } = useLanguage();
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
   const [isTouchDevice, setIsTouchDevice] = useState(true);
-  const minAmountRef = useRef<HTMLInputElement>(null);
-  const maxAmountRef = useRef<HTMLInputElement>(null);
   const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -61,20 +52,29 @@ export function TransactionFilters({
     return () => mq.removeEventListener("change", update);
   }, []);
 
-  useEffect(() => {
-    return () => {
-      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-    };
+  const cancelAutoApply = useCallback(() => {
+    if (debounceTimerRef.current !== null) clearTimeout(debounceTimerRef.current);
+    debounceTimerRef.current = null;
   }, []);
+  useEffect(() => cancelAutoApply, [cancelAutoApply, locationKey]);
+
+  const applyImmediately = useCallback(
+    (newFilters: TransactionFiltersState) => {
+      cancelAutoApply();
+      onAutoApply(newFilters);
+    },
+    [cancelAutoApply, onAutoApply]
+  );
 
   const scheduleAutoApply = useCallback(
     (newFilters: TransactionFiltersState) => {
-      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+      cancelAutoApply();
       debounceTimerRef.current = setTimeout(() => {
+        debounceTimerRef.current = null;
         onAutoApply(newFilters);
       }, 300);
     },
-    [onAutoApply]
+    [cancelAutoApply, onAutoApply]
   );
 
   const handleTypeChange = useCallback(
@@ -85,18 +85,18 @@ export function TransactionFilters({
         : "all";
       const newFilters = { ...filters, type };
       onFiltersChange(newFilters);
-      onAutoApply(newFilters);
+      applyImmediately(newFilters);
     },
-    [filters, onFiltersChange, onAutoApply]
+    [filters, onFiltersChange, applyImmediately]
   );
 
   const handleCategoryChange = useCallback(
     (categoryId: string | undefined) => {
       const newFilters = { ...filters, category: categoryId };
       onFiltersChange(newFilters);
-      onAutoApply(newFilters);
+      applyImmediately(newFilters);
     },
-    [filters, onFiltersChange, onAutoApply]
+    [filters, onFiltersChange, applyImmediately]
   );
 
   const handleNameChange = useCallback(
@@ -130,22 +130,24 @@ export function TransactionFilters({
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const newFilters = { ...filters, fromDate: e.target.value };
       onFiltersChange(newFilters);
-      if (e.target.value === "" || isValidDateString(e.target.value)) onAutoApply(newFilters);
+      if (e.target.value === "" || filterDate(e.target.value) !== undefined)
+        applyImmediately(newFilters);
     },
-    [filters, onFiltersChange, onAutoApply]
+    [filters, onFiltersChange, applyImmediately]
   );
 
   const handleToDateChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const newFilters = { ...filters, toDate: e.target.value };
       onFiltersChange(newFilters);
-      if (e.target.value === "" || isValidDateString(e.target.value)) onAutoApply(newFilters);
+      if (e.target.value === "" || filterDate(e.target.value) !== undefined)
+        applyImmediately(newFilters);
     },
-    [filters, onFiltersChange, onAutoApply]
+    [filters, onFiltersChange, applyImmediately]
   );
 
   const handleClear = useCallback(() => {
-    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    cancelAutoApply();
     onFiltersChange({
       type: "all",
       name: "",
@@ -155,10 +157,8 @@ export function TransactionFilters({
       fromDate: "",
       toDate: "",
     });
-    if (minAmountRef.current) minAmountRef.current.value = "";
-    if (maxAmountRef.current) maxAmountRef.current.value = "";
     onClear();
-  }, [onFiltersChange, onClear]);
+  }, [cancelAutoApply, onFiltersChange, onClear]);
 
   const renderDateInput = (
     id: string,
@@ -255,7 +255,7 @@ export function TransactionFilters({
                   onClick={() => {
                     const newFilters = { ...filters, name: "" };
                     onFiltersChange(newFilters);
-                    onAutoApply(newFilters);
+                    applyImmediately(newFilters);
                     document.getElementById("filter-name")?.focus();
                   }}
                   className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-gray-400 dark:text-gray-500 hover:text-gray-600 dark:hover:text-gray-300"
@@ -286,8 +286,7 @@ export function TransactionFilters({
               inputMode="decimal"
               min="0"
               id="filter-minAmount"
-              ref={minAmountRef}
-              defaultValue={filters.minAmount}
+              value={filters.minAmount}
               onChange={handleMinAmountChange}
               placeholder={t("filtersMinAmount")}
               className="no-spinners w-full min-h-[44px] rounded-xl border border-gray-400 dark:border-gray-500 hover:border-black dark:hover:border-gray-400 bg-white py-3 px-4 text-base text-gray-900 dark:bg-gray-800 dark:text-gray-200 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none"
@@ -297,8 +296,7 @@ export function TransactionFilters({
               inputMode="decimal"
               min="0"
               id="filter-maxAmount"
-              ref={maxAmountRef}
-              defaultValue={filters.maxAmount}
+              value={filters.maxAmount}
               onChange={handleMaxAmountChange}
               placeholder={t("filtersMaxAmount")}
               className="no-spinners w-full min-h-[44px] rounded-xl border border-gray-400 dark:border-gray-500 hover:border-black dark:hover:border-gray-400 bg-white py-3 px-4 text-base text-gray-900 dark:bg-gray-800 dark:text-gray-200 placeholder:text-gray-400 dark:placeholder:text-gray-500 focus:outline-none"
