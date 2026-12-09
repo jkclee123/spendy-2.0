@@ -145,7 +145,11 @@ Deno.serve(async (req: Request) => {
   const amount = Number(rawAmount);
   const validAmount = Number.isFinite(amount) && amount > 0;
   const formattedAmount = validAmount ? displayAmount.format(amount) : rawAmount;
-  const details = { amount: formattedAmount, name, category: categoryName };
+  const details = {
+    amount: validAmount ? `$${formattedAmount}` : rawAmount,
+    name,
+    category: categoryName,
+  };
   if (!validAmount) {
     return failed(400, "amount must be a positive number", "invalidAmount", details);
   }
