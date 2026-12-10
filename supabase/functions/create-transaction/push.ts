@@ -1,4 +1,4 @@
-/* eslint-disable no-console -- Supabase captures delivery errors in the Edge Function logs. */
+/* eslint-disable no-console -- Supabase captures delivery diagnostics in the Edge Function logs. */
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2.120.0";
 // @ts-types="npm:@types/web-push@3.6.4"
 import webPush from "npm:web-push@3.6.7";
@@ -61,22 +61,21 @@ function formatMessage(outcome: Outcome, language: "en" | "zh-HK") {
   return { title: text.failed, body: `${details}\n${text[outcome.reason]}` };
 }
 
-function isPushEndpoint(endpoint: string) {
+function getPushProvider(endpoint: string) {
   let url: URL;
   try {
     url = new URL(endpoint);
   } catch {
-    return false;
+    return null;
   }
   if (url.protocol !== "https:" || url.port || url.username || url.password || url.hash) {
-    return false;
+    return null;
   }
-  return (
-    url.hostname === "fcm.googleapis.com" ||
-    url.hostname === "updates.push.services.mozilla.com" ||
-    url.hostname.endsWith(".push.apple.com") ||
-    url.hostname.endsWith(".notify.windows.com")
-  );
+  if (url.hostname === "fcm.googleapis.com") return "google";
+  if (url.hostname === "updates.push.services.mozilla.com") return "mozilla";
+  if (url.hostname.endsWith(".push.apple.com")) return "apple";
+  if (url.hostname.endsWith(".notify.windows.com")) return "microsoft";
+  return null;
 }
 
 async function sendOutcome(
@@ -89,12 +88,24 @@ async function sendOutcome(
     .from("push_subscriptions")
     .select("endpoint, p256dh, auth_key, device_language")
     .eq("user_id", user.id);
-  if (error) throw error;
-  const subscriptions = data.filter(({ endpoint }) => isPushEndpoint(endpoint));
-  if (subscriptions.length === 0) return;
+  if (error) {
+    console.error("Transaction push subscription lookup failed");
+    return;
+  }
+  if (data.length === 0) {
+    console.warn("Transaction push skipped because no subscriptions were found");
+    return;
+  }
 
   await Promise.all(
-    subscriptions.map(async ({ endpoint, p256dh, auth_key, device_language }) => {
+    data.map(async ({ endpoint, p256dh, auth_key, device_language }) => {
+      const provider = getPushProvider(endpoint);
+      if (!provider) {
+        console.warn("Transaction push skipped because the subscription endpoint is unsupported");
+        return;
+      }
+
+      let stage = "prepare request";
       try {
         const locale = user.lang === "system" ? device_language : user.lang;
         const message = formatMessage(outcome, locale === "zh-HK" ? "zh-HK" : "en");
@@ -103,6 +114,7 @@ async function sendOutcome(
           JSON.stringify(message),
           { vapidDetails, TTL: 300 }
         );
+        stage = "send request";
         const response = await fetch(endpoint, {
           method: "POST",
           headers: request.headers as Record<string, string>,
@@ -110,8 +122,20 @@ async function sendOutcome(
           redirect: "error",
           signal: AbortSignal.timeout(5000),
         });
+        if (response.ok) {
+          console.info(`Transaction push accepted by ${provider} (HTTP ${response.status})`);
+        } else if (response.status === 404 || response.status === 410) {
+          console.warn(
+            `Transaction push subscription expired at ${provider} (HTTP ${response.status})`
+          );
+        } else {
+          console.warn(`Transaction push rejected by ${provider} (HTTP ${response.status})`);
+        }
+
+        stage = "close response";
         await response.body?.cancel();
         if (response.status === 404 || response.status === 410) {
+          stage = "remove expired subscription";
           const { error } = await supabase
             .from("push_subscriptions")
             .delete()
@@ -119,11 +143,12 @@ async function sendOutcome(
             .eq("endpoint", endpoint)
             .eq("p256dh", p256dh);
           if (error) throw error;
-        } else if (!response.ok) {
-          console.warn("Transaction notification rejected by push service", response.status);
         }
-      } catch {
-        console.warn("Transaction notification could not be sent");
+      } catch (error) {
+        const timedOut = error instanceof DOMException && error.name === "TimeoutError";
+        console.error(
+          `Transaction push ${timedOut ? "timed out" : "failed"} at ${provider} during ${stage}`
+        );
       }
     })
   );
@@ -135,9 +160,12 @@ export function notifyTransactionOutcome(
   outcome: Outcome
 ) {
   const vapidDetails = getVapid();
-  if (!vapidDetails) return;
+  if (!vapidDetails) {
+    console.warn("Transaction push skipped because Web Push configuration is incomplete");
+    return;
+  }
   const delivery = sendOutcome(supabase, user, outcome, vapidDetails).catch(() => {
-    console.warn("Transaction push subscriptions could not be loaded");
+    console.error("Transaction push processing failed");
   });
   const runtime = (globalThis as { EdgeRuntime?: { waitUntil: (task: Promise<void>) => void } })
     .EdgeRuntime;
