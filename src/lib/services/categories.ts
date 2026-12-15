@@ -68,7 +68,6 @@ export async function createCategory(params: {
 export async function updateCategory(params: {
   categoryId: string;
   userId: string;
-  type?: UserCategory["type"];
   emoji: string;
   name: string;
   currentLang: "en" | "zh-HK";
@@ -77,7 +76,6 @@ export async function updateCategory(params: {
   const current = await getById(params.categoryId);
 
   const updateData: Record<string, string> = { emoji: params.emoji };
-  if (params.type !== undefined) updateData.type = params.type;
 
   if (!current?.en_name && !current?.zh_name) {
     // Both empty — save to both

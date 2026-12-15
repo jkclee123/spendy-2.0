@@ -153,7 +153,6 @@
     "expenses": "Expenses",
     "incomeCategories": "Income Categories",
     "categoryType": "Category type",
-    "typeChangeWarning": "Existing transactions will keep their income or expense type but become uncategorized.",
     "expense": "Expense",
     "income": "Income",
     "inactive": "Inactive",

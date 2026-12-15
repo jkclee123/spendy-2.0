@@ -140,28 +140,45 @@ describe("CategoriesPage income category regressions", () => {
     expect(mocks.activateCategory).toHaveBeenCalledWith("old-salary", "user");
   });
 
-  it.each(["create", "edit"] as const)(
-    "saves the income toggle through the %s service",
-    async (mode) => {
+  it("saves the selected income type when creating a category", async () => {
+    renderUI(<CategoriesPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Create" }));
+    const dialog = within(screen.getByRole("dialog"));
+    fireEvent.click(dialog.getByRole("button", { name: "Income" }));
+    fireEvent.change(dialog.getByLabelText(/Name/), { target: { value: "Salary" } });
+    fireEvent.change(dialog.getByLabelText("Emoji"), { target: { value: "$" } });
+    fireEvent.click(dialog.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(mocks.createCategory).toHaveBeenCalledWith({
+      userId: "user",
+      emoji: "$",
+      name: "Salary",
+      type: "income",
+      currentLang: "en",
+    });
+    expect(mocks.clearCatCache).toHaveBeenCalledWith("user");
+    expect(mocks.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([food, salary])(
+    "edits an $type category without offering or saving a type",
+    async (category) => {
       renderUI(<CategoriesPage />);
-      fireEvent.click(screen.getByRole("button", { name: mode === "create" ? "Create" : /Food/ }));
-      const dialog = within(screen.getByRole("dialog"));
-      fireEvent.click(dialog.getByRole("button", { name: "Income" }));
-      fireEvent.change(dialog.getByLabelText(/Name/), { target: { value: "Salary" } });
-      fireEvent.change(dialog.getByLabelText("Emoji"), { target: { value: "$" } });
-      fireEvent.click(dialog.getByRole("button", { name: mode === "create" ? "Create" : "Save" }));
-      const service = mode === "create" ? mocks.createCategory : mocks.updateCategory;
-      await waitFor(() =>
-        expect(service).toHaveBeenCalledWith({
-          ...(mode === "edit" ? { categoryId: "food" } : {}),
-          userId: "user",
-          emoji: "$",
-          name: "Salary",
-          type: "income",
-          currentLang: "en",
-        })
-      );
+      fireEvent.click(screen.getByText(category.en_name!));
+      const dialog = within(screen.getByRole("dialog", { name: "Edit Category" }));
+      expect(dialog.queryByRole("button", { name: "Expense" })).toBeNull();
+      expect(dialog.queryByRole("button", { name: "Income" })).toBeNull();
+      fireEvent.change(dialog.getByLabelText(/Name/), { target: { value: "Updated" } });
+      fireEvent.change(dialog.getByLabelText("Emoji"), { target: { value: "U" } });
+      fireEvent.click(dialog.getByRole("button", { name: "Save" }));
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(mocks.updateCategory).toHaveBeenCalledWith({
+        categoryId: category.id,
+        userId: "user",
+        emoji: "U",
+        name: "Updated",
+        currentLang: "en",
+      });
       expect(mocks.clearCatCache).toHaveBeenCalledWith("user");
       expect(mocks.refresh).toHaveBeenCalledTimes(1);
     }
@@ -169,28 +186,6 @@ describe("CategoriesPage income category regressions", () => {
 });
 
 describe("CategoryEditModal income toggle regressions", () => {
-  it("initializes an income edit and saves its type without toggling", async () => {
-    const onSave = vi.fn().mockResolvedValue(undefined);
-    const onClose = vi.fn();
-    renderUI(
-      <CategoryEditModal
-        isOpen
-        onClose={onClose}
-        category={salary}
-        currentLang="en"
-        onSave={onSave}
-      />
-    );
-    expect(screen.getByRole("button", { name: "Income" }).getAttribute("aria-pressed")).toBe(
-      "true"
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() =>
-      expect(onSave).toHaveBeenCalledWith({ emoji: "$", name: "Salary", type: "income" })
-    );
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
   it("resets an income edit to the expense default when opening a new category", () => {
     const props = { isOpen: true, onClose: vi.fn(), currentLang: "en" as const, onSave: vi.fn() };
     const { rerender } = renderUI(<CategoryEditModal {...props} category={salary} />);

@@ -32,22 +32,17 @@ describe("income category services", () => {
     expect(query.insert).toHaveBeenCalledWith(expect.objectContaining({ type: type ?? "expense" }));
   });
 
-  it("updates an explicit type but leaves it unchanged when omitted", async () => {
+  it("only updates the emoji and localized name, even if given a different type", async () => {
     const params = {
       categoryId: "cat",
       userId: "user",
       emoji: "$",
       name: "Salary",
       currentLang: "en" as const,
+      type: "expense",
     };
-    await updateCategory({ ...params, type: "income" });
-    expect(query.update).toHaveBeenLastCalledWith({
-      emoji: "$",
-      en_name: "Salary",
-      type: "income",
-    });
     await updateCategory(params);
-    expect(query.update).toHaveBeenLastCalledWith({ emoji: "$", en_name: "Salary" });
+    expect(query.update).toHaveBeenCalledWith({ emoji: "$", en_name: "Salary" });
   });
 
   it.each(["expense", "income"] as const)(

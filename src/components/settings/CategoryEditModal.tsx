@@ -4,12 +4,18 @@ import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import type { UserCategory } from "@/types";
 
+export interface CategoryFormData {
+  emoji: string;
+  name: string;
+  type?: UserCategory["type"];
+}
+
 interface CategoryEditModalProps {
   isOpen: boolean;
   onClose: () => void;
   category?: UserCategory;
   currentLang: "en" | "zh-HK";
-  onSave: (data: { emoji: string; name: string; type: UserCategory["type"] }) => Promise<void>;
+  onSave: (data: CategoryFormData) => Promise<void>;
 }
 
 /**
@@ -37,7 +43,6 @@ export function CategoryEditModal({
 
   // Initialize form with category data
   useEffect(() => {
-    setType(category?.type ?? "expense");
     if (category) {
       setEmoji(category.emoji);
       const localizedName =
@@ -46,6 +51,7 @@ export function CategoryEditModal({
           : category.zh_name || category.en_name || "";
       setName(localizedName);
     } else {
+      setType("expense");
       setEmoji("");
       setName("");
     }
@@ -70,11 +76,8 @@ export function CategoryEditModal({
     setIsLoading(true);
 
     try {
-      await onSave({
-        emoji: emoji.trim(),
-        name: name.trim(),
-        type,
-      });
+      const fields = { emoji: emoji.trim(), name: name.trim() };
+      await onSave(isEditMode ? fields : { ...fields, type });
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : t("saveFailed"));
@@ -91,28 +94,25 @@ export function CategoryEditModal({
       size="md"
     >
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div
-          className="flex rounded-full bg-gray-200 dark:bg-gray-700 p-1"
-          role="group"
-          aria-label={t("categoryType")}
-        >
-          {(["expense", "income"] as const).map((option) => (
-            <button
-              key={option}
-              type="button"
-              aria-pressed={type === option}
-              onClick={() => setType(option)}
-              disabled={isLoading}
-              className={`flex-1 py-2 text-sm rounded-full transition-all duration-200 ${type === option ? "bg-white dark:bg-gray-600 shadow-sm text-gray-900 dark:text-gray-100 font-medium" : "text-gray-500 dark:text-gray-400"} disabled:opacity-20`}
-            >
-              {t(option)}
-            </button>
-          ))}
-        </div>
-        {category && category.type !== type && (
-          <p className="text-sm text-gray-500 dark:text-gray-400" role="status">
-            {t("typeChangeWarning")}
-          </p>
+        {!isEditMode && (
+          <div
+            className="flex rounded-full bg-gray-200 dark:bg-gray-700 p-1"
+            role="group"
+            aria-label={t("categoryType")}
+          >
+            {(["expense", "income"] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                aria-pressed={type === option}
+                onClick={() => setType(option)}
+                disabled={isLoading}
+                className={`flex-1 py-2 text-sm rounded-full transition-all duration-200 ${type === option ? "bg-white dark:bg-gray-600 shadow-sm text-gray-900 dark:text-gray-100 font-medium" : "text-gray-500 dark:text-gray-400"} disabled:opacity-20`}
+              >
+                {t(option)}
+              </button>
+            ))}
+          </div>
         )}
         {/* Name input */}
         <div>

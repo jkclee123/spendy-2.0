@@ -153,7 +153,6 @@
     "expenses": "支出",
     "incomeCategories": "收入",
     "categoryType": "類別類型",
-    "typeChangeWarning": "現有記錄會保留收入或支出類型，但會變成未分類。",
     "expense": "支出",
     "income": "收入",
     "inactive": "已停用",

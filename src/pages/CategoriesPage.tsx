@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { waitForSwipeExit } from "@/hooks/useSwipeGesture";
 import { useToast } from "@/components/ui/Toast";
 import { SwipeableCard } from "@/components/ui/SwipeableCard";
-import { CategoryEditModal } from "@/components/settings/CategoryEditModal";
+import { CategoryEditModal, type CategoryFormData } from "@/components/settings/CategoryEditModal";
 import { PageHeader } from "@/components/ui/PageHeader";
 import type { UserCategory } from "@/types";
 import * as categoryService from "@/lib/services/categories";
@@ -36,7 +36,7 @@ export function CategoriesPage() {
   }, []);
 
   const handleSave = useCallback(
-    async ({ emoji, name, type }: { emoji: string; name: string; type: UserCategory["type"] }) => {
+    async ({ emoji, name, type }: CategoryFormData) => {
       if (!user) return;
       if (editingCategory) {
         await categoryService.updateCategory({
@@ -44,7 +44,6 @@ export function CategoriesPage() {
           userId: user.id,
           emoji,
           name,
-          type,
           currentLang: lang,
         });
       } else {
