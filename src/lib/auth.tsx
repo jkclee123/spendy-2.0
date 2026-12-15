@@ -50,11 +50,24 @@ export function AuthProvider({ children }: AuthProviderProps) {
   const [authError, setAuthError] = useState<AuthError>(null);
   const user = session?.user ?? null;
   const clearingSession = useRef<Promise<void> | null>(null);
+  const previousUser = useRef(user?.id);
 
   useEffect(() => {
     const {
       data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, session) => {
+    } = supabase.auth.onAuthStateChange((event, session) => {
+      if (
+        event === "SIGNED_OUT" ||
+        (previousUser.current && previousUser.current !== session?.user.id)
+      ) {
+        // Clear device history even if the worker has been unregistered or is updating.
+        try {
+          indexedDB.deleteDatabase("spendy-notification-history");
+        } catch {
+          // Storage being unavailable must not prevent sign-out.
+        }
+      }
+      previousUser.current = session?.user.id;
       setSession(session);
       setIsLoading(false);
     });

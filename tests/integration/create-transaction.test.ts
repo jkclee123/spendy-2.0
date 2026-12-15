@@ -14,6 +14,7 @@ const authorize = (lang = "en", requestCount = 1) => ({
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
@@ -93,6 +94,7 @@ it.each([
     },
   },
 ])("sends the transaction outcome after a $status response", async (testCase) => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   const endpoint = "https://web.push.apple.com/token";
   const serve = vi.fn<(handler: (request: Request) => Promise<Response>) => void>();
   vi.stubGlobal("Deno", { serve, env: { get: vi.fn(() => "configured") } });
@@ -141,9 +143,15 @@ it.each([
   expect(waitUntil).toHaveBeenCalledTimes(1);
   await waitUntil.mock.calls[0][0];
   expect(selectSubscriptions).toHaveBeenCalledWith("user_id", "user-1");
+  const { notificationId } = JSON.parse(generateRequestDetails.mock.calls[0][1]);
+  expect(notificationId).toMatch(/^[a-f0-9-]{36}$/);
+  expect(warn).toHaveBeenCalledWith(
+    "Transaction push subscription expired at apple (HTTP 410)",
+    notificationId
+  );
   expect(generateRequestDetails).toHaveBeenCalledExactlyOnceWith(
     { endpoint, keys: { p256dh: "key", auth: "auth" } },
-    JSON.stringify(testCase.notification),
+    JSON.stringify({ ...testCase.notification, notificationId }),
     expect.objectContaining({ TTL: 300 })
   );
   expect(pushFetch).toHaveBeenCalledExactlyOnceWith(

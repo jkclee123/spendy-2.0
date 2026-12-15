@@ -99,9 +99,13 @@ async function sendOutcome(
 
   await Promise.all(
     data.map(async ({ endpoint, p256dh, auth_key, device_language }) => {
+      const notificationId = crypto.randomUUID();
       const provider = getPushProvider(endpoint);
       if (!provider) {
-        console.warn("Transaction push skipped because the subscription endpoint is unsupported");
+        console.warn(
+          "Transaction push skipped because the subscription endpoint is unsupported",
+          notificationId
+        );
         return;
       }
 
@@ -111,7 +115,7 @@ async function sendOutcome(
         const message = formatMessage(outcome, locale === "zh-HK" ? "zh-HK" : "en");
         const request = webPush.generateRequestDetails(
           { endpoint, keys: { p256dh, auth: auth_key } },
-          JSON.stringify(message),
+          JSON.stringify({ ...message, notificationId }),
           { vapidDetails, TTL: 300 }
         );
         stage = "send request";
@@ -123,13 +127,20 @@ async function sendOutcome(
           signal: AbortSignal.timeout(5000),
         });
         if (response.ok) {
-          console.info(`Transaction push accepted by ${provider} (HTTP ${response.status})`);
+          console.info(
+            `Transaction push accepted by ${provider} (HTTP ${response.status})`,
+            notificationId
+          );
         } else if (response.status === 404 || response.status === 410) {
           console.warn(
-            `Transaction push subscription expired at ${provider} (HTTP ${response.status})`
+            `Transaction push subscription expired at ${provider} (HTTP ${response.status})`,
+            notificationId
           );
         } else {
-          console.warn(`Transaction push rejected by ${provider} (HTTP ${response.status})`);
+          console.warn(
+            `Transaction push rejected by ${provider} (HTTP ${response.status})`,
+            notificationId
+          );
         }
 
         stage = "close response";
@@ -147,7 +158,8 @@ async function sendOutcome(
       } catch (error) {
         const timedOut = error instanceof DOMException && error.name === "TimeoutError";
         console.error(
-          `Transaction push ${timedOut ? "timed out" : "failed"} at ${provider} during ${stage}`
+          `Transaction push ${timedOut ? "timed out" : "failed"} at ${provider} during ${stage}`,
+          notificationId
         );
       }
     })
