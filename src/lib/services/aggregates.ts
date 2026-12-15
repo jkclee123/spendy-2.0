@@ -1,3 +1,4 @@
+import type { ChartFilters } from "@/lib/chartFilters";
 import { supabase } from "@/lib/supabase";
 import type { CategoryAggregation, MonthlyIncomeExpenseData, NameAggregation } from "@/types";
 
@@ -94,44 +95,39 @@ export async function getIncomeByName(
   ).map((row) => ({ name: row.name, total: Number(row.total), count: row.count }));
 }
 
-export async function getEarliestTransactionDate(userId: string): Promise<number | null> {
-  const { data, error } = await supabase
-    .from("transactions")
-    .select("created_at")
-    .eq("user_id", userId)
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .single();
+type Period = { year: number; month: number };
 
-  if (error) {
-    if (error.code === "PGRST116") return null; // No rows
-    throw error;
-  }
-  return data?.created_at ?? null;
+export interface ChartOverview {
+  current: Period;
+  earliest: Period | null;
+  earliestTransactionDate: number | null;
+  years: number[];
+  expenses: CategoryAggregation[];
+  income: CategoryAggregation[];
+  trend: MonthlyIncomeExpenseData[];
+  comparison: MonthlyIncomeExpenseData[];
 }
 
-export async function getCurrentUserYearMonth(
-  userId: string
-): Promise<{ year: number; month: number }> {
-  const { data, error } = await supabase.rpc("get_current_user_yearmonth", {
+export async function getChartOverview(
+  userId: string,
+  filters: ChartFilters
+): Promise<ChartOverview> {
+  const { ratio, year, comparisonYear, category } = filters;
+  const { data, error } = await supabase.rpc("get_chart_overview", {
     p_user_id: userId,
+    p_ratio_year: ratio && ratio.kind !== "all" ? ratio.year : null,
+    p_ratio_month: ratio?.kind === "month" ? ratio.month + 1 : null,
+    p_all_time: ratio?.kind === "all",
+    p_trend_year: year,
+    p_comparison_year: comparisonYear,
+    p_category_id: category,
   });
-  if (error || !data?.[0]) return { year: new Date().getFullYear(), month: new Date().getMonth() };
-  return { year: data[0].year, month: data[0].month - 1 }; // month back to 0-indexed for JS
-}
-
-export async function getEarliestAggregateYearMonth(
-  userId: string
-): Promise<{ year: number; month: number } | null> {
-  const { data, error } = await supabase.rpc("get_earliest_aggregate_yearmonth", {
-    p_user_id: userId,
-  });
-  if (error || !data?.[0]) return null;
-  return { year: data[0].year, month: data[0].month - 1 }; // month back to 0-indexed for JS
-}
-
-export async function listAvailableTransactionYears(userId: string): Promise<number[]> {
-  const { data, error } = await supabase.rpc("list_transaction_years", { p_user_id: userId });
   if (error) throw error;
-  return (data ?? []) as number[];
+  const result = data as ChartOverview;
+  const toPeriod = ({ year, month }: Period) => ({ year, month: month - 1 });
+  return {
+    ...result,
+    current: toPeriod(result.current),
+    earliest: result.earliest && toPeriod(result.earliest),
+  };
 }

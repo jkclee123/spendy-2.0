@@ -1,3 +1,4 @@
+import { loadChartsPage } from "@/lib/loadCharts";
 import { lazy, Suspense, useEffect } from "react";
 import { BrowserRouter, Routes, Route, Navigate, Outlet, useLocation } from "react-router-dom";
 import { AuthProvider, ProtectedRoute, useAuth } from "@/lib/auth";
@@ -15,9 +16,7 @@ const TransactionCreatePage = lazy(() =>
 const TransactionUpdatePage = lazy(() =>
   import("@/pages/TransactionUpdatePage").then((m) => ({ default: m.TransactionUpdatePage }))
 );
-const ChartsPage = lazy(() =>
-  import("@/pages/ChartsPage").then((m) => ({ default: m.ChartsPage }))
-);
+const ChartsPage = lazy(loadChartsPage);
 const CategoriesPage = lazy(() =>
   import("@/pages/CategoriesPage").then((m) => ({ default: m.CategoriesPage }))
 );

@@ -1,3 +1,4 @@
+import { clearChartCache } from "@/lib/chartCache";
 import {
   createContext,
   useCallback,
@@ -60,6 +61,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         event === "SIGNED_OUT" ||
         (previousUser.current && previousUser.current !== session?.user.id)
       ) {
+        clearChartCache();
         // Clear device history even if the worker has been unregistered or is updating.
         try {
           indexedDB.deleteDatabase("spendy-notification-history");

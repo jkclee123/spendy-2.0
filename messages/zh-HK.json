@@ -21,6 +21,7 @@
     }
   },
   "charts": {
+    "loadError": "無法更新圖表。",
     "title": "圖表",
     "expensesByCategory": "收支比例",
     "incomeByName": "收入比例",

@@ -1,3 +1,4 @@
+import { preloadCharts } from "@/lib/loadCharts";
 import { useLocation } from "react-router-dom";
 import { Wallet, PieChart, PlusCircle, LayoutGrid, Settings, type LucideIcon } from "lucide-react";
 import { NavigationLink } from "@/components/ui/NavigationLink";
@@ -29,10 +30,14 @@ interface NavLinkProps {
 
 function NavLink({ item, isActive, label, showLabel = true, isDesktop = false }: NavLinkProps) {
   const Icon = item.icon;
+  const preload = item.key === "charts" && !isActive ? preloadCharts : undefined;
 
   return (
     <NavigationLink
       href={item.href}
+      onPointerEnter={preload}
+      onPointerDown={preload}
+      onFocus={preload}
       className={`
         flex min-w-[44px] items-center
         rounded-2xl justify-start

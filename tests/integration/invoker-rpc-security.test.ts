@@ -166,6 +166,20 @@ it("enforces RLS, rate limits and transaction summary integrity in PostgreSQL", 
       INSERT INTO public.aggregates(user_id,year,month,category_id,type,amount,count,created_at)
       SELECT user_id,year,month,category_id,type,amount,count,created_at FROM public.aggregates;`);
     migrate("020_transaction_integrity.sql");
+    migrate("021_chart_overview.sql");
+    expect(() => run(`SELECT public.get_chart_overview('${other}');`)).toThrow();
+    expect(() => sql(`SET ROLE anon; SELECT public.get_chart_overview('${user}');`)).toThrow();
+    const overview = (args = "") =>
+      JSON.parse(run(`SELECT public.get_chart_overview('${user}'${args});`)!);
+    expect(overview(", 2026, 1, false, 2026, 2025")).toMatchObject({
+      earliest: { year: 2026, month: 1 },
+      years: [2026],
+      earliestTransactionDate: 1769889600000,
+      expenses: [{ total: 8, category_id: null }],
+      income: [],
+      trend: [{ month: 1, expense: 8 }],
+      comparison: [],
+    });
     expect(run(`SELECT month,amount,count FROM public.aggregates WHERE user_id='${user}';`)).toBe(
       "1|8|1"
     );
@@ -207,6 +221,17 @@ it("enforces RLS, rate limits and transaction summary integrity in PostgreSQL", 
     run(`SELECT public.delete_transaction('${newId}','${user}',0);`);
     expect(run(`SELECT public.get_income_total('${user}',2026,2,2026,2);`)).toBe("40");
     expect(run(`SELECT public.list_transaction_years('${user}');`)).toBe("2026");
+    const february = overview(", 2026, 2, false, 2026, 2026");
+    expect(february).toMatchObject({
+      earliest: { year: 2026, month: 2 },
+      years: [2026],
+      expenses: [{ total: 8 }],
+      income: [{ total: 40 }],
+      trend: [{ month: 2, expense: 8, income: 40 }],
+    });
+    expect(february.comparison).toEqual(february.trend);
+    expect(overview(", 2026, NULL, false, 2026, NULL, '" + category + "'").trend).toEqual([]);
+    expect(overview(", NULL, NULL, true").expenses).toEqual(february.expenses);
     const shortcutSql = `${service}SELECT public.create_shortcut_transaction('${user}',5,'Tea','New category');`;
     await Promise.all(Array.from({ length: 3 }, () => concurrentSql(shortcutSql)));
     expect(
@@ -221,6 +246,15 @@ it("enforces RLS, rate limits and transaction summary integrity in PostgreSQL", 
       )
     ).toBe("23|4");
     run(`DELETE FROM public.transactions WHERE user_id='${user}';`);
+    expect(overview()).toMatchObject({
+      earliest: null,
+      earliestTransactionDate: null,
+      years: [],
+      expenses: [],
+      income: [],
+      trend: [],
+      comparison: [],
+    });
     expect(
       run(`SELECT earliest_transaction_date IS NULL FROM public.users WHERE id='${user}';`)
     ).toBe("t");

@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useEffect } from "react";
+import { useMemo, useCallback } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -6,8 +6,8 @@ import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import * as aggregatesService from "@/lib/services/aggregates";
 import { RATIO_CHART_COLORS } from "@/lib/ratioPalette";
 import { useLanguage } from "@/hooks/useLanguage";
-import type { CategoryAggregation } from "@/types";
-import { useChartPeriod } from "@/hooks/useChartPeriod";
+import { ratioSelection, type Selection } from "@/lib/chartFilters";
+import { useChartQuery, type InitialCharts } from "@/hooks/useChartData";
 import { formatCurrency } from "@/lib/currency";
 
 /** Inclusive month range; months are 1-indexed to match the RPC contract. */
@@ -34,13 +34,6 @@ export interface RatioItem {
   filterValue: string | null;
 }
 
-/**
- * The period the user picked: all time, a whole year, or a single month.
- * Month is 0-indexed, matching the JS Date convention used across this file.
- */
-type Selection =
-  { kind: "all" } | { kind: "year"; year: number } | { kind: "month"; year: number; month: number };
-
 interface PeriodOption {
   value: string;
   label: string;
@@ -49,6 +42,7 @@ interface PeriodOption {
 
 interface RatioChartProps {
   userId: string;
+  overview?: InitialCharts;
   className?: string;
 }
 
@@ -74,7 +68,7 @@ function formatDate(year: number, month: number, day: number): string {
  * Arrows step within the selected granularity (month -> month, year -> year)
  * and are disabled on "All Time".
  */
-export function RatioChart({ userId, className = "" }: RatioChartProps) {
+export function RatioChart({ userId, overview, className = "" }: RatioChartProps) {
   const { t } = useTranslation("charts");
   const { lang } = useLanguage();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -83,55 +77,21 @@ export function RatioChart({ userId, className = "" }: RatioChartProps) {
   const yearParam = "catYear";
   const allTimeParam = "catAllTime";
 
-  const currentYearMonth = useChartPeriod(userId);
-  const [earliestYearMonth, setEarliestYearMonth] = useState<
-    { year: number; month: number } | null | undefined
-  >(undefined);
-  const [items, setItems] = useState<CategoryAggregation[][] | undefined>(undefined);
-
-  useEffect(() => {
-    if (!userId) return;
-    let active = true;
-    aggregatesService
-      .getEarliestAggregateYearMonth(userId)
-      .then((ym) => {
-        if (active) setEarliestYearMonth(ym);
-      })
-      .catch(() => {
-        if (active) setEarliestYearMonth(null);
-      });
-    return () => {
-      active = false;
-    };
-  }, [userId]);
-
-  // Read the values, not the URLSearchParams object: react-router hands every
-  // consumer a fresh instance on any param change, so depending on the object
-  // would make this chart re-derive (and refetch) when a sibling chart moves.
-  const allTimeValue = searchParams.get(allTimeParam);
-  const yearValue = searchParams.get(yearParam);
-  const monthValue = searchParams.get(monthParam);
-
-  const selection = useMemo<Selection | undefined>(() => {
-    if (allTimeValue === "1") return { kind: "all" };
-
-    if (yearValue) {
-      const year = Number(yearValue);
-      if (Number.isInteger(year) && year > 0) return { kind: "year", year };
-    }
-
-    if (monthValue) {
-      const [y, m] = monthValue.split("-").map(Number);
-      if (!isNaN(y) && !isNaN(m) && m >= 1 && m <= 12) {
-        return { kind: "month", year: y, month: m - 1 };
-      }
-    }
-
-    if (currentYearMonth) {
-      return { kind: "month", year: currentYearMonth.year, month: currentYearMonth.month };
-    }
-    return undefined;
-  }, [allTimeValue, yearValue, monthValue, currentYearMonth]);
+  const currentYearMonth = overview?.current;
+  const earliestYearMonth = overview?.earliest;
+  const selection = useMemo(
+    () =>
+      ratioSelection(searchParams) ??
+      (currentYearMonth && { kind: "month" as const, ...currentYearMonth }),
+    [searchParams, currentYearMonth]
+  );
+  const initialSelection =
+    overview?.filters.ratio ??
+    (currentYearMonth && { kind: "month" as const, ...currentYearMonth });
+  const useOverview =
+    selection &&
+    initialSelection &&
+    encodeSelection(selection) === encodeSelection(initialSelection);
 
   const updateParams = useCallback(
     (updates: Record<string, string | null>) => {
@@ -281,33 +241,23 @@ export function RatioChart({ userId, className = "" }: RatioChartProps) {
       endYear: selection.year,
       endMonth: selection.month + 1,
     };
-  }, [selection, earliestYearMonth, currentYearMonth]);
+  }, [selection, currentYearMonth, earliestYearMonth]);
 
-  useEffect(() => {
-    if (!userId || !range || earliestYearMonth === undefined) return;
-    let cancelled = false;
-    setItems(undefined);
-    const args = [
-      userId,
-      range.startYear,
-      range.startMonth,
-      range.endYear,
-      range.endMonth,
-    ] as const;
-    Promise.all([
-      aggregatesService.getExpensesByCategory(...args).catch(() => []),
-      aggregatesService.getIncomeByCategory(...args).catch(() => []),
-    ])
-      .then((result) => {
-        if (!cancelled) setItems(result);
-      })
-      .catch(() => {
-        if (!cancelled) setItems([[], []]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [userId, range, earliestYearMonth]);
+  const { startYear, startMonth, endYear, endMonth } = range ?? {};
+  const load = useCallback(async () => {
+    if (!startYear || !startMonth || !endYear || !endMonth) throw new Error("Missing chart range");
+    const args = [userId, startYear, startMonth, endYear, endMonth] as const;
+    return Promise.all([
+      aggregatesService.getExpensesByCategory(...args),
+      aggregatesService.getIncomeByCategory(...args),
+    ]);
+  }, [userId, startYear, startMonth, endYear, endMonth]);
+  const query = useChartQuery(
+    userId,
+    range && !useOverview ? "ratio:" + JSON.stringify(range) : null,
+    load
+  );
+  const items = useOverview && overview ? [overview.expenses, overview.income] : query.data;
 
   const dateFilter = useMemo<DateFilter | null>(() => {
     if (!selection || selection.kind === "all") return null;
@@ -324,7 +274,7 @@ export function RatioChart({ userId, className = "" }: RatioChartProps) {
     };
   }, [selection]);
 
-  const isLoading = items === undefined || earliestYearMonth === undefined || !currentYearMonth;
+  const isLoading = !items && !query.failed;
 
   const periodLabel = useMemo(() => {
     if (!selection) return "";
@@ -407,7 +357,7 @@ export function RatioChart({ userId, className = "" }: RatioChartProps) {
                     style={{
                       width: `${widthPct}%`,
                       backgroundColor: item.fill,
-                      animation: `barGrow 0.5s ease-out ${index * 60}ms both`,
+                      animation: `barGrow 0.2s ease-out ${Math.min(index, 5) * 20}ms both`,
                     }}
                   />
                 </div>
@@ -486,7 +436,12 @@ export function RatioChart({ userId, className = "" }: RatioChartProps) {
         </div>
       )}
 
-      {!isLoading && (
+      {query.failed && (
+        <button type="button" onClick={query.retry}>
+          {t("loadError")} {t("common:retry")}
+        </button>
+      )}
+      {items && (
         <>
           {sections}
           <div className="mt-5 text-center">

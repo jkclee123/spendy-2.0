@@ -1,3 +1,4 @@
+import { clearChartCache } from "@/lib/chartCache";
 import { supabase } from "@/lib/supabase";
 import type { UserCategory } from "@/types";
 
@@ -60,6 +61,7 @@ export async function createCategory(params: {
     .single();
 
   if (error) throw error;
+  clearChartCache(params.userId);
   return data as UserCategory;
 }
 
@@ -94,6 +96,7 @@ export async function updateCategory(params: {
     .eq("user_id", params.userId);
 
   if (error) throw error;
+  clearChartCache(params.userId);
 }
 
 export async function deactivateCategory(categoryId: string, userId: string): Promise<void> {
@@ -104,6 +107,7 @@ export async function deactivateCategory(categoryId: string, userId: string): Pr
     .eq("user_id", userId);
 
   if (error) throw error;
+  clearChartCache(userId);
 }
 
 export async function activateCategory(categoryId: string, userId: string): Promise<void> {
@@ -114,6 +118,7 @@ export async function activateCategory(categoryId: string, userId: string): Prom
     .eq("user_id", userId);
 
   if (error) throw error;
+  clearChartCache(userId);
 }
 
 export async function findByName(userId: string, name: string): Promise<string | null> {

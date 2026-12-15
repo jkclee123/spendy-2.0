@@ -3,6 +3,9 @@ import { cloneElement, useState, type ReactElement, type ReactNode } from "react
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
+import { clearChartCache } from "@/lib/chartCache";
+import { useChartOverview } from "@/hooks/useChartData";
+import type { ChartFilters } from "@/lib/chartFilters";
 import { IncomeExpenseTrendChart } from "@/components/charts/TrendChart";
 
 const mocks = vi.hoisted(() => ({
@@ -82,20 +85,37 @@ vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => k
 vi.mock("@/lib/catCache", () => ({ readCatCache: () => null, writeCatCache: vi.fn() }));
 vi.mock("@/lib/services/categories", () => ({
   listByUser: async () => [
-    { id: "food", type: "expense", en_name: "Food", is_active: true },
-    { id: "salary", type: "income", en_name: "Salary", is_active: true },
+    {
+      id: "00000000-0000-0000-0000-000000000001",
+      type: "expense",
+      en_name: "Food",
+      is_active: true,
+    },
+    {
+      id: "00000000-0000-0000-0000-000000000002",
+      type: "income",
+      en_name: "Salary",
+      is_active: true,
+    },
     { id: "old", type: "income", en_name: "Old", is_active: false },
   ],
 }));
 vi.mock("@/lib/services/aggregates", () => ({
-  getCurrentUserYearMonth: async () => ({ year: 2026, month: 9 }),
-  getEarliestTransactionDate: mocks.earliest,
-  listAvailableTransactionYears: async () => [2025, 2026],
+  getChartOverview: async (userId: string, filters: ChartFilters) => ({
+    current: { year: 2026, month: 9 },
+    years: [2025, 2026],
+    earliestTransactionDate: await mocks.earliest(),
+    trend: await mocks.trend(userId, filters.year ?? 2026, filters.category),
+    comparison: filters.comparisonYear
+      ? await mocks.trend(userId, filters.comparisonYear, filters.category)
+      : [],
+  }),
   getMonthlyIncomeExpenseTrend: mocks.trend,
 }));
 
 beforeEach(() => {
   vi.clearAllMocks();
+  clearChartCache();
   mocks.earliest.mockResolvedValue(new Date(2025, 2, 1).getTime());
   mocks.trend.mockImplementation(async () => [
     { month: 1, income: 100, expense: 150 },
@@ -142,17 +162,26 @@ it("updates month details while dragging on touch devices without another click"
   expect(screen.getByTestId("trend-details").textContent).toContain("Oct 2026");
 });
 
+function TestTrend() {
+  const { data, failed } = useChartOverview("user");
+  return failed ? (
+    <div role="alert">loadError</div>
+  ) : (
+    <IncomeExpenseTrendChart userId="user" overview={data} />
+  );
+}
+
 async function renderChart(search = "?trendYear=2026") {
   function Location() {
     return <output data-testid="location">{useLocation().search}</output>;
   }
   render(
     <MemoryRouter initialEntries={[`/charts${search}`]}>
-      <IncomeExpenseTrendChart userId="user" />
+      <TestTrend />
       <Location />
     </MemoryRouter>
   );
-  await waitFor(() => expect(mocks.chart).toHaveBeenCalled());
+  await screen.findByTestId("trend-plot");
   return mocks.chart.mock.lastCall![0];
 }
 
@@ -180,7 +209,9 @@ it("shows separate averages for compared years", async () => {
 
 it("starts the average at the earliest transaction month in the current year", async () => {
   mocks.earliest.mockResolvedValue(new Date(2026, 2, 1).getTime());
-  await renderChart("?trendYear=2026&trendMetric=expense&trendCat=food");
+  await renderChart(
+    "?trendYear=2026&trendMetric=expense&trendCat=00000000-0000-0000-0000-000000000001"
+  );
   expect(screen.getByTestId("trend-average").textContent).toContain("average: $6.25");
 });
 
@@ -243,7 +274,7 @@ it("leaves future months blank but keeps past missing months at zero", async () 
 });
 
 it("keeps expense category filtering expense-only", async () => {
-  await renderChart("?trendYear=2026&trendCat=food");
+  await renderChart("?trendYear=2026&trendCat=00000000-0000-0000-0000-000000000001");
   expect(mocks.bar).not.toHaveBeenCalled();
   expect([...new Set(mocks.line.mock.calls.map(([props]) => props.dataKey))]).toEqual(["expense"]);
   expect(mocks.axis.mock.lastCall![0].domain[0]).toBe(0);
@@ -251,7 +282,7 @@ it("keeps expense category filtering expense-only", async () => {
 });
 
 it("shows only the green income line for an income category", async () => {
-  await renderChart("?trendYear=2026&trendCat=salary");
+  await renderChart("?trendYear=2026&trendCat=00000000-0000-0000-0000-000000000002");
   expect([...new Set(mocks.line.mock.calls.map(([props]) => props.dataKey))]).toEqual(["income"]);
   expect(mocks.line).toHaveBeenCalledWith(expect.objectContaining({ stroke: "#22c55e" }));
   expect(mocks.axis.mock.lastCall![0].domain[0]).toBe(0);
@@ -373,8 +404,8 @@ it("matches legend text to each line even when both years have the same label", 
 });
 
 it.each([
-  ["food", "expense"],
-  ["salary", "income"],
+  ["00000000-0000-0000-0000-000000000001", "expense"],
+  ["00000000-0000-0000-0000-000000000002", "income"],
 ])("preserves the disabled metric for the %s category in comparison", async (category, metric) => {
   await renderChart(`?trendYear=2026&trendYear2=2025&trendMetric=netIncome&trendCat=${category}`);
   const select = screen.getByRole<HTMLSelectElement>("combobox", { name: "metric" });
@@ -382,7 +413,7 @@ it.each([
   expect(select.value).toBe("netIncome");
   expect(screen.getByTestId("location").textContent).toContain("trendMetric=netIncome");
   expect(mocks.line.mock.calls.slice(-2).map(([p]) => p.dataKey)).toEqual([metric, `${metric}2`]);
-  const name = category === "food" ? "Food" : "Salary";
+  const name = category === "00000000-0000-0000-0000-000000000001" ? "Food" : "Salary";
   expect(mocks.line.mock.calls.slice(-2).map(([p]) => p.name)).toEqual([
     `${name} (2026)`,
     `${name} (2025)`,
@@ -427,7 +458,7 @@ it("keeps the plot and summary mounted during refresh and preserves the inspecte
       })
   );
   fireEvent.change(screen.getByRole("combobox", { name: "categoryFilter.all" }), {
-    target: { value: "food" },
+    target: { value: "00000000-0000-0000-0000-000000000001" },
   });
   await waitFor(() => expect(screen.getByTestId("trend-refresh")).toBeTruthy());
   expect(screen.getByTestId("trend-plot")).toBe(plot);
@@ -470,17 +501,22 @@ it("ignores old requests after the selected year changes", async () => {
   await waitFor(() => expect(mocks.chart.mock.lastCall![0].data[0].income).toBe(300));
 });
 
-it.each(["empty", "error"])("settles loading to an empty state on %s results", async (result) => {
-  if (result === "error") mocks.trend.mockRejectedValue(new Error("Unavailable"));
-  else mocks.trend.mockResolvedValue([]);
-  render(
-    <MemoryRouter>
-      <IncomeExpenseTrendChart userId="user" />
-    </MemoryRouter>
-  );
-  await waitFor(() => expect(screen.getByText("noData")).toBeTruthy());
-  expect(screen.queryByTestId("trend-plot")).toBeNull();
-});
+it.each(["empty", "error"])(
+  "distinguishes empty and failed loads on %s results",
+  async (result) => {
+    if (result === "error") mocks.trend.mockRejectedValue(new Error("Unavailable"));
+    else mocks.trend.mockResolvedValue([]);
+    render(
+      <MemoryRouter>
+        <TestTrend />
+      </MemoryRouter>
+    );
+    await waitFor(() =>
+      expect(screen.getByText(result === "error" ? "loadError" : "noData")).toBeTruthy()
+    );
+    expect(screen.queryByTestId("trend-plot")).toBeNull();
+  }
+);
 
 it("normalizes invalid metric and year parameters without dropping other URL state", async () => {
   await renderChart("?trendYear=bad&trendYear2=bad&trendMetric=bad&keep=yes");

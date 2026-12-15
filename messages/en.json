@@ -21,6 +21,7 @@
     }
   },
   "charts": {
+    "loadError": "Could not update charts.",
     "title": "Charts",
     "expensesByCategory": "Expenses Ratio",
     "incomeByName": "Income Ratio",

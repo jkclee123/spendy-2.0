@@ -1,27 +1,17 @@
 import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
-import {
-  ComposedChart,
-  ReferenceLine,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  Legend,
-} from "recharts";
 import { useLanguage } from "@/hooks/useLanguage";
 import { useTranslation } from "react-i18next";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import * as aggregatesService from "@/lib/services/aggregates";
 import { useUserCategories } from "@/hooks/useUserCategories";
-import { useChartPeriod } from "@/hooks/useChartPeriod";
+import { chartFilters } from "@/lib/chartFilters";
+import { useChartQuery, type InitialCharts } from "@/hooks/useChartData";
 import { formatCurrency } from "@/lib/currency";
-import type { MonthlyIncomeExpenseData } from "@/types";
 
 interface IncomeExpenseTrendChartProps {
+  overview?: InitialCharts;
   userId: string;
   className?: string;
 }
@@ -35,7 +25,11 @@ const metricColors = {
 type Metric = keyof typeof metricColors;
 const metrics: Metric[] = ["income", "expense", "netIncome", "cumulativeNetIncome"];
 
-export function IncomeExpenseTrendChart({ userId, className = "" }: IncomeExpenseTrendChartProps) {
+export function IncomeExpenseTrendChart({
+  userId,
+  overview,
+  className = "",
+}: IncomeExpenseTrendChartProps) {
   const { lang } = useLanguage();
   const { t } = useTranslation("charts");
   const [searchParams, setSearchParams] = useSearchParams();
@@ -52,34 +46,39 @@ export function IncomeExpenseTrendChart({ userId, className = "" }: IncomeExpens
     return () => observer.disconnect();
   }, []);
 
-  const period = useChartPeriod(userId);
+  // Resolve the module alongside the data. Rendering a new Suspense boundary
+  // only after the data arrives delays the plot even for a preloaded module.
+  const [TrendPlot, setTrendPlot] = useState<typeof import("./TrendPlot").default>();
+  useEffect(() => {
+    let active = true;
+    import("./TrendPlot").then(
+      ({ default: Plot }) => {
+        if (active) setTrendPlot(() => Plot);
+      },
+      (error) => {
+        if (active)
+          setTrendPlot(() => {
+            throw error;
+          });
+      }
+    );
+    return () => {
+      active = false;
+    };
+  }, []);
+  const period = overview?.current;
   const now = new Date();
   const currentYear = period?.year ?? now.getFullYear();
   const currentMonth = (period?.month ?? now.getMonth()) + 1;
   const currentPeriodReady = period !== undefined;
-  const [availableYears, setAvailableYears] = useState<number[] | null>(null);
-  const [earliestTransactionDate, setEarliestTransactionDate] = useState<number | null>(null);
+  const availableYears = overview?.years;
+  const earliestTransactionDate = overview?.earliestTransactionDate ?? null;
   const { activeCategories: categories, isLoading: categoriesLoading } = useUserCategories(userId);
-  const [monthlyData, setMonthlyData] = useState<MonthlyIncomeExpenseData[] | undefined>(undefined);
-  const [isRefreshing, setIsRefreshing] = useState(false);
-  const [comparisonData, setComparisonData] = useState<MonthlyIncomeExpenseData[]>([]);
-
-  const selectedYear = useMemo<number>(() => {
-    const param = searchParams.get("trendYear");
-    if (param) {
-      const parsed = Number(param);
-      if (Number.isInteger(parsed) && parsed > 0) return parsed;
-    }
-    return currentYear;
-  }, [searchParams, currentYear]);
-
+  const filters = chartFilters(searchParams);
+  const selectedYear = filters.year ?? currentYear;
   const year2Param = searchParams.get("trendYear2");
-  const selectedYear2 =
-    year2Param && Number.isInteger(Number(year2Param)) && Number(year2Param) > 0
-      ? Number(year2Param)
-      : null;
-
-  const selectedCategoryId = searchParams.get("trendCat") || null;
+  const selectedYear2 = filters.comparisonYear;
+  const selectedCategoryId = filters.category;
   const selectedCategory = categories?.find((category) => category.id === selectedCategoryId);
   const selectedCategoryName = selectedCategory
     ? (lang === "zh-HK"
@@ -119,6 +118,7 @@ export function IncomeExpenseTrendChart({ userId, className = "" }: IncomeExpens
       updates.trendYear = String(selectedYear);
     }
     if (year2Param && !selectedYear2) updates.trendYear2 = null;
+    if (searchParams.has("trendCat") && !selectedCategoryId) updates.trendCat = null;
     if (metricParam !== selectedMetric) updates.trendMetric = selectedMetric;
     if (Object.keys(updates).length) updateParams(updates);
   }, [
@@ -126,63 +126,43 @@ export function IncomeExpenseTrendChart({ userId, className = "" }: IncomeExpens
     selectedYear,
     year2Param,
     selectedYear2,
+    selectedCategoryId,
     metricParam,
     selectedMetric,
     currentPeriodReady,
     updateParams,
   ]);
 
+  const useOverview =
+    overview &&
+    selectedYear === (overview.filters.year ?? currentYear) &&
+    selectedYear2 === overview.filters.comparisonYear &&
+    selectedCategoryId === overview.filters.category;
+  const load = useCallback(async () => {
+    const getYear = (year: number) =>
+      aggregatesService.getMonthlyIncomeExpenseTrend(userId, year, selectedCategoryId);
+    const primary = getYear(selectedYear);
+    const secondary =
+      selectedYear2 === selectedYear ? primary : selectedYear2 ? getYear(selectedYear2) : [];
+    const [trend, comparison] = await Promise.all([primary, secondary]);
+    return { trend, comparison };
+  }, [userId, selectedYear, selectedYear2, selectedCategoryId]);
+  const query = useChartQuery(
+    userId,
+    overview && !useOverview
+      ? "trend:" + JSON.stringify([selectedYear, selectedYear2, selectedCategoryId])
+      : null,
+    load
+  );
+  const result = useOverview ? overview : query.data;
+  // Leave the inspected plot mounted while a different filter is loading.
+  const previous = useRef<Pick<InitialCharts, "trend" | "comparison"> | undefined>(undefined);
   useEffect(() => {
-    if (!userId) return;
-    let active = true;
-    setEarliestTransactionDate(null);
-    aggregatesService
-      .getEarliestTransactionDate(userId)
-      .then((date) => {
-        if (active) setEarliestTransactionDate(date);
-      })
-      .catch(() => {
-        if (active) setEarliestTransactionDate(null);
-      });
-    aggregatesService
-      .listAvailableTransactionYears(userId)
-      .then((years) => {
-        if (active) setAvailableYears(years);
-      })
-      .catch(() => {
-        if (active) setAvailableYears([]);
-      });
-    return () => {
-      active = false;
-    };
-  }, [userId]);
-
-  useEffect(() => {
-    if (!userId || !currentPeriodReady) return;
-    let active = true;
-    setIsRefreshing(true);
-    Promise.all([
-      aggregatesService.getMonthlyIncomeExpenseTrend(userId, selectedYear, selectedCategoryId),
-      selectedYear2
-        ? aggregatesService.getMonthlyIncomeExpenseTrend(userId, selectedYear2, selectedCategoryId)
-        : Promise.resolve([]),
-    ])
-      .then(([data, comparison]) => {
-        if (!active) return;
-        setMonthlyData(data);
-        setComparisonData(comparison);
-        setIsRefreshing(false);
-      })
-      .catch(() => {
-        if (!active) return;
-        setMonthlyData([]);
-        setComparisonData([]);
-        setIsRefreshing(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [userId, selectedYear, selectedYear2, selectedCategoryId, currentPeriodReady]);
+    if (result) previous.current = result;
+  }, [result]);
+  const isRefreshing = !result && !query.failed && !!previous.current;
+  const monthlyData = (result ?? previous.current)?.trend;
+  const comparisonData = (result ?? previous.current)?.comparison;
 
   const handleYearChange = useCallback(
     (e: React.ChangeEvent<HTMLSelectElement>) => {
@@ -237,7 +217,7 @@ export function IncomeExpenseTrendChart({ userId, className = "" }: IncomeExpens
 
   const chartData = useMemo(() => {
     const dataMap = new Map((monthlyData ?? []).map((item) => [item.month, item]));
-    const comparisonMap = new Map(comparisonData.map((item) => [item.month, item]));
+    const comparisonMap = new Map((comparisonData ?? []).map((item) => [item.month, item]));
     let cumulativeNetIncome = 0;
     let cumulative2 = 0;
     return Array.from({ length: 12 }, (_, i) => {
@@ -363,10 +343,7 @@ export function IncomeExpenseTrendChart({ userId, className = "" }: IncomeExpens
   }, [chartData, monthlyData, series]);
 
   const isLoading =
-    !currentPeriodReady ||
-    monthlyData === undefined ||
-    categoriesLoading ||
-    availableYears === null;
+    !currentPeriodReady || monthlyData === undefined || (!!selectedCategoryId && categoriesLoading);
 
   return (
     <div className={`flex w-full flex-col ${className}`}>
@@ -418,7 +395,7 @@ export function IncomeExpenseTrendChart({ userId, className = "" }: IncomeExpens
           id="trend-category-filter"
           value={selectedCategoryId || ""}
           onChange={handleCategoryChange}
-          disabled={isLoading}
+          disabled={categoriesLoading || isLoading}
           className="min-h-[38px] appearance-none rounded-lg border border-gray-400 bg-white px-3 py-2 text-sm text-gray-900 transition-colors hover:border-black focus:outline-none disabled:cursor-not-allowed disabled:opacity-20 dark:border-gray-500 dark:bg-gray-800 dark:text-gray-200 dark:hover:border-gray-400"
           aria-label={t("categoryFilter.all")}
         >
@@ -442,7 +419,7 @@ export function IncomeExpenseTrendChart({ userId, className = "" }: IncomeExpens
         className={`order-last mt-1 ${isRefreshing ? "opacity-50" : ""}`}
       >
         <div className="px-3 pt-2 text-sm">
-          {!isLoading && chartMetric !== "All" && (
+          {!isLoading && (!query.failed || result) && chartMetric !== "All" && (
             <div
               data-testid="trend-average"
               className={
@@ -485,14 +462,19 @@ export function IncomeExpenseTrendChart({ userId, className = "" }: IncomeExpens
       </div>
 
       {/* Loading State */}
-      {isLoading && (
+      {query.failed && (
+        <button type="button" onClick={query.retry}>
+          {t("loadError")} {t("common:retry")}
+        </button>
+      )}
+      {isLoading && !query.failed && (
         <div className="flex h-80 sm:h-[420px] items-center justify-center">
           <LoadingSpinner size="lg" />
         </div>
       )}
 
       {/* Chart and empty state use the same reserved height as loading. */}
-      {!isLoading && (
+      {!isLoading && (!query.failed || result) && (
         <div className="relative" aria-busy={isRefreshing} data-testid="trend-content">
           {isRefreshing && (
             <div
@@ -513,98 +495,21 @@ export function IncomeExpenseTrendChart({ userId, className = "" }: IncomeExpens
           ) : (
             <div>
               <div className="h-80 sm:h-[420px] [&>div]:outline-none [&_svg]:outline-none">
-                <ResponsiveContainer
-                  width="100%"
-                  height="100%"
-                  minWidth={0}
-                  minHeight={0}
-                  aspect={undefined}
-                >
-                  <ComposedChart
-                    data={chartData}
-                    margin={{ top: 16, right: 8, left: 0, bottom: 0 }}
-                    onTouchMove={(state) => {
-                      if (state.activeTooltipIndex == null) return;
-                      const index = Number(state.activeTooltipIndex);
-                      if (!Number.isInteger(index) || !chartData[index]) return;
-                      setPinnedMonth({ index });
-                    }}
-                    onMouseMove={(state) => {
-                      if (state.activeTooltipIndex == null) return;
-                      const index = Number(state.activeTooltipIndex);
-                      if (!Number.isInteger(index) || !chartData[index]) return;
-                      setPinnedMonth((previous) =>
-                        previous && previous.index !== index ? null : previous
-                      );
-                    }}
-                    onClick={(state) => {
-                      if (state.activeTooltipIndex == null) return;
-                      const index = Number(state.activeTooltipIndex);
-                      if (!Number.isInteger(index) || !chartData[index]) return;
-                      setPinnedMonth((previous) =>
-                        previous && previous.index === index ? null : { index }
-                      );
-                    }}
-                  >
-                    <CartesianGrid stroke={isDarkMode ? "#374151" : "#E8E8E8"} vertical={false} />
-                    <XAxis
-                      dataKey="monthLabel"
-                      tick={{ fontSize: 12, fill: "#808080" }}
-                      tickLine={false}
-                      axisLine={false}
-                      padding={{ left: 12, right: 12 }}
-                      minTickGap={8}
-                      interval="preserveStartEnd"
-                    />
-                    <YAxis
-                      orientation="left"
-                      ticks={yAxisTicks}
-                      interval={0}
-                      domain={[yAxisTicks[0], yAxisTicks[yAxisTicks.length - 1]]}
-                      tickFormatter={(value) => {
-                        const sign = value < 0 ? "-" : "";
-                        const amount = Math.abs(value);
-                        if (amount >= 1000) {
-                          const k = amount / 1000;
-                          return `${sign}$${Number.isInteger(k) ? k : k.toFixed(1)}k`;
-                        }
-                        return `${sign}$${amount}`;
-                      }}
-                      tick={{ fontSize: 12, fill: "#808080" }}
-                      tickLine={false}
-                      axisLine={false}
-                      width="auto"
-                    />
-                    <ReferenceLine
-                      y={0}
-                      stroke={isDarkMode ? "#9ca3af" : "#6b7280"}
-                      strokeWidth={1.5}
-                    />
-                    <Tooltip
-                      content={<CustomTooltip />}
-                      cursor={{ stroke: isDarkMode ? "#9ca3af" : "#6b7280" }}
-                    />
-                    <Legend
-                      wrapperStyle={{ paddingTop: "10px" }}
-                      formatter={(value: string, entry) => (
-                        <span style={{ color: entry.color }}>{value}</span>
-                      )}
-                    />
-                    {series.map((s, index) => (
-                      <Line
-                        key={s.key}
-                        type="linear"
-                        dataKey={s.key}
-                        name={s.label}
-                        stroke={s.color}
-                        zIndex={selectedYear2 && index === 0 ? 401 : 400}
-                        strokeWidth={2.5}
-                        dot={{ r: 3, fill: s.color, strokeWidth: 0 }}
-                        activeDot={{ r: 5, fill: s.color }}
-                      />
-                    ))}
-                  </ComposedChart>
-                </ResponsiveContainer>
+                {TrendPlot ? (
+                  <TrendPlot
+                    chartData={chartData}
+                    isDarkMode={isDarkMode}
+                    setPinnedMonth={setPinnedMonth}
+                    yAxisTicks={yAxisTicks}
+                    tooltip={<CustomTooltip />}
+                    series={series}
+                    comparing={!!selectedYear2}
+                  />
+                ) : (
+                  <div className="flex h-full items-center justify-center">
+                    <LoadingSpinner size="lg" />
+                  </div>
+                )}
               </div>
             </div>
           )}

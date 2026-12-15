@@ -1,3 +1,4 @@
+import { clearChartCache } from "@/lib/chartCache";
 import { supabase } from "@/lib/supabase";
 import type { TransactionWithCategory } from "@/types";
 
@@ -46,6 +47,7 @@ export async function createTransaction(params: {
   });
 
   if (error) throw error;
+  clearChartCache(params.userId);
   return data as string;
 }
 
@@ -71,6 +73,7 @@ export async function updateTransaction(params: {
   });
 
   if (error) throw error;
+  clearChartCache(params.userId);
 }
 
 export async function deleteTransaction(params: {
@@ -85,6 +88,7 @@ export async function deleteTransaction(params: {
   });
 
   if (error) throw error;
+  clearChartCache(params.userId);
 }
 
 export async function getTransactionById(id: string): Promise<TransactionWithCategory | null> {

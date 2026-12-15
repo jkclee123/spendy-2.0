@@ -1,3 +1,4 @@
+import { clearChartCache } from "@/lib/chartCache";
 import { useEffect, useRef, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TransactionWithCategory } from "@/types";
@@ -276,6 +277,7 @@ export function TransactionList({
           () => {
             if (!subscribed) return;
             clearCache(userId);
+            clearChartCache(userId);
             scheduleRefresh();
           }
         )

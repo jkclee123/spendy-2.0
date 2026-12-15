@@ -5,13 +5,13 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { createInstance } from "i18next";
 import { I18nextProvider } from "react-i18next";
 import messages from "../../messages/en.json";
+import { clearChartCache } from "@/lib/chartCache";
 import { ChartsPage } from "@/pages/ChartsPage";
 
 const mocks = vi.hoisted(() => ({
   expense: vi.fn(),
   income: vi.fn(),
-  current: vi.fn(),
-  earliest: vi.fn(),
+  overview: vi.fn(),
   lang: "en",
 }));
 vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: { id: "user" } }) }));
@@ -22,8 +22,7 @@ vi.mock("@/components/charts/TrendChart", () => ({
 vi.mock("@/lib/services/aggregates", () => ({
   getExpensesByCategory: mocks.expense,
   getIncomeByCategory: mocks.income,
-  getCurrentUserYearMonth: mocks.current,
-  getEarliestAggregateYearMonth: mocks.earliest,
+  getChartOverview: mocks.overview,
 }));
 const i18n = createInstance();
 await i18n.init({ lng: "en", resources: { en: messages }, initImmediate: false });
@@ -43,15 +42,20 @@ function renderChart(search = "") {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.lang = "en";
-  mocks.current.mockResolvedValue({ year: 2026, month: 1 });
-  mocks.earliest.mockResolvedValue({ year: 2025, month: 11 });
-  mocks.expense.mockResolvedValue([
-    { category_id: "food", en_name: "Food", emoji: "F", total: 40, count: 1 },
-  ]);
-  mocks.income.mockResolvedValue([
+  clearChartCache();
+  const expenses = [{ category_id: "food", en_name: "Food", emoji: "F", total: 40, count: 1 }];
+  const income = [
     { category_id: "salary", en_name: "Salary", zh_name: "Pay", emoji: "$", total: 200, count: 1 },
     { category_id: null, total: 50, count: 1 },
-  ]);
+  ];
+  mocks.expense.mockResolvedValue(expenses);
+  mocks.income.mockResolvedValue(income);
+  mocks.overview.mockResolvedValue({
+    current: { year: 2026, month: 1 },
+    earliest: { year: 2025, month: 11 },
+    expenses,
+    income,
+  });
 });
 afterEach(cleanup);
 async function expectRange(...range: number[]) {
@@ -64,7 +68,7 @@ async function expectRange(...range: number[]) {
 describe("merged ratio card", () => {
   it("renders one bordered control and expense then income categories in the original card", async () => {
     renderChart();
-    await expectRange(2026, 2, 2026, 2);
+    await screen.findByText("Total Income");
     expect(screen.getAllByRole("combobox")).toHaveLength(1);
     expect(screen.getAllByRole("button")).toHaveLength(2);
     const control = screen.getByRole("combobox", { name: "Select period" });
@@ -94,19 +98,30 @@ describe("merged ratio card", () => {
     const net = screen.getByText("Net Income").parentElement!;
     expect(net.textContent).toContain("$210.00");
     expect(net.querySelector("p:last-child")!.className).toBe("text-2xl font-bold text-purple-400");
-    expect(mocks.current).toHaveBeenCalledTimes(1);
-    expect(mocks.earliest).toHaveBeenCalledTimes(1);
-    expect(mocks.expense).toHaveBeenCalledTimes(1);
-    expect(mocks.income).toHaveBeenCalledTimes(1);
+    expect(mocks.overview).toHaveBeenCalledExactlyOnceWith("user", {
+      ratio: null,
+      year: null,
+      comparisonYear: null,
+      category: null,
+    });
+    expect(mocks.expense).not.toHaveBeenCalled();
+    expect(mocks.income).not.toHaveBeenCalled();
   });
   it("shares month, year and all-time selection and arrows while preserving unrelated URL params", async () => {
     renderChart("?catMonth=2026-01&trendYear=2025");
-    await expectRange(2026, 1, 2026, 1);
+    await screen.findByText("Total Income");
+    expect(mocks.overview).toHaveBeenCalledExactlyOnceWith("user", {
+      ratio: { kind: "month", year: 2026, month: 0 },
+      year: 2025,
+      comparisonYear: null,
+      category: null,
+    });
     fireEvent.click(screen.getByRole("button", { name: "Previous period" }));
     await expectRange(2025, 12, 2025, 12);
     expect(screen.getByTestId("location").textContent).toContain("catMonth=2025-12");
     fireEvent.click(screen.getByRole("button", { name: "Next period" }));
-    await expectRange(2026, 1, 2026, 1);
+    expect(screen.getByRole<HTMLSelectElement>("combobox").value).toBe("m-2026-0");
+    expect(mocks.expense).toHaveBeenCalledTimes(1);
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "y-2026" } });
     await expectRange(2026, 1, 2026, 12);
     expect(screen.getByRole("link", { name: /Salary/ }).getAttribute("href")).toContain(
@@ -125,9 +140,10 @@ describe("merged ratio card", () => {
   });
   it("localizes income categories and keeps income visible when expenses are empty", async () => {
     mocks.lang = "zh-HK";
-    mocks.expense.mockResolvedValue([]);
+    const overview = await mocks.overview();
+    mocks.overview.mockResolvedValue({ ...overview, expenses: [] });
     renderChart("?catYear=2025");
-    await expectRange(2025, 1, 2025, 12);
+    await screen.findByText("Total Income");
     expect(screen.getByRole("link", { name: /Pay/ })).toBeTruthy();
     expect(screen.getByRole("link", { name: /Total Expenses/ }).textContent).toContain("$0.00");
     expect(screen.getByRole("link", { name: /Total Income/ }).textContent).toContain("$250.00");
@@ -136,10 +152,39 @@ describe("merged ratio card", () => {
     [300, 50, "-$250.00"],
     [0, 0, "$0.00"],
   ])("renders net income for expenses %s and income %s", async (expense, income, expected) => {
-    mocks.expense.mockResolvedValue([{ category_id: "food", total: expense }]);
-    mocks.income.mockResolvedValue([{ category_id: "salary", total: income }]);
+    mocks.overview.mockResolvedValue({
+      current: { year: 2026, month: 1 },
+      earliest: null,
+      expenses: [{ category_id: "food", total: expense }],
+      income: [{ category_id: "salary", total: income }],
+    });
     renderChart();
-    await expectRange(2026, 2, 2026, 2);
+    await screen.findByText("Total Income");
     expect(screen.getByText("Net Income").parentElement!.textContent).toContain(expected);
   });
+});
+
+it("renders cached totals immediately and refreshes them on a return visit", async () => {
+  const first = renderChart();
+  await screen.findByText("$210.00");
+  first.unmount();
+  mocks.overview.mockResolvedValueOnce({
+    current: { year: 2026, month: 1 },
+    earliest: null,
+    expenses: [],
+    income: [{ category_id: null, total: 20 }],
+  });
+  renderChart();
+  expect(screen.getByText("$210.00")).toBeTruthy();
+  await waitFor(() => expect(screen.queryByText("$210.00")).toBeNull());
+  expect(mocks.overview).toHaveBeenCalledTimes(2);
+});
+
+it("offers a retry instead of showing zero balances on overview failure", async () => {
+  mocks.overview.mockRejectedValueOnce(new Error("offline"));
+  renderChart();
+  await screen.findByRole("alert");
+  expect(screen.queryByText("Total Expenses")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await screen.findByText("$210.00");
 });
