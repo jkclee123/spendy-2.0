@@ -4,13 +4,13 @@ import type { TransactionWithCategory } from "@/types";
 import { TransactionCard } from "./TransactionCard";
 import { Card, CardContent } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
-import { Modal } from "@/components/ui/Modal";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
+import { waitForSwipeExit } from "@/hooks/useSwipeGesture";
 import { useToast } from "@/components/ui/Toast";
 import * as transactionService from "@/lib/services/transactions";
 import type { TransactionCursor } from "@/lib/services/transactions";
 import { supabase } from "@/lib/supabase";
-import { formatCurrency, formatSignedCurrency } from "@/lib/currency";
+import { formatSignedCurrency } from "@/lib/currency";
 
 interface TransactionListProps {
   userId: string;
@@ -141,8 +141,8 @@ export function TransactionList({
   const [phase, setPhase] = useState<"initial" | "refresh" | "append" | null>("initial");
   const [failed, setFailed] = useState(false);
   const [hasMore, setHasMore] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState<TransactionWithCategory | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
+  const [deletions, setDeletions] = useState<Record<string, "exiting" | "hidden">>({});
+  const mounted = useRef(false);
   const request = useRef<AbortController | null>(null);
   const cursor = useRef<TransactionCursor | null>(null);
   const loaded = useRef<TransactionWithCategory[]>([]);
@@ -228,6 +228,7 @@ export function TransactionList({
   );
 
   useEffect(() => {
+    mounted.current = true;
     const cached = cacheable ? readCache(userId) : null;
     if (cached) {
       loaded.current = cached.data.slice(0, PAGE_SIZE);
@@ -300,6 +301,7 @@ export function TransactionList({
     window.addEventListener("pageshow", onPageShow);
     window.addEventListener("online", onOnline);
     return () => {
+      mounted.current = false;
       active = false;
       clearTimeout(timer);
       request.current?.abort();
@@ -311,32 +313,38 @@ export function TransactionList({
     };
   }, [userId, cacheable, fetchTransactions]);
 
-  const handleDeleteRequest = useCallback((transaction: TransactionWithCategory) => {
-    setDeleteTarget(transaction);
-  }, []);
+  const handleDelete = useCallback(
+    async ({ id }: TransactionWithCategory) => {
+      setDeletions((current) => ({ ...current, [id]: "exiting" }));
+      // Keep the row visible for the exit animation, then hide it across
+      // refreshes while the request is still pending.
+      let pending = true;
+      const exit = waitForSwipeExit().then(() => {
+        if (pending) setDeletions((current) => ({ ...current, [id]: "hidden" }));
+      });
 
-  const handleConfirmDelete = useCallback(async () => {
-    if (!deleteTarget) return;
-    setIsDeleting(true);
-    try {
-      await transactionService.deleteTransaction({ id: deleteTarget.id, userId });
-      clearCache(userId);
-      loaded.current = loaded.current.filter((t) => t.id !== deleteTarget.id);
-      setTransactions(loaded.current);
-      void fetchTransactions("refresh");
-      setDeleteTarget(null);
-      showToast(t("successMessages.deleted"), "success");
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : t("list.deleteFailed");
-      showToast(errorMessage, "error");
-    } finally {
-      setIsDeleting(false);
-    }
-  }, [deleteTarget, fetchTransactions, showToast, t, userId]);
-
-  const handleCloseDeleteModal = useCallback(() => {
-    setDeleteTarget(null);
-  }, []);
+      try {
+        await transactionService.deleteTransaction({ id, userId });
+        clearCache(userId);
+        await exit;
+        if (!mounted.current) return;
+        loaded.current = loaded.current.filter((row) => row.id !== id);
+        setTransactions(loaded.current);
+        void fetchTransactions("refresh");
+        showToast(t("successMessages.deleted"), "success");
+      } catch (error) {
+        showToast(error instanceof Error ? error.message : t("list.deleteFailed"), "error");
+      } finally {
+        pending = false;
+        setDeletions((current) => {
+          const next = { ...current };
+          delete next[id];
+          return next;
+        });
+      }
+    },
+    [fetchTransactions, showToast, t, userId]
+  );
 
   useEffect(() => {
     const element = loadMoreRef.current;
@@ -352,8 +360,8 @@ export function TransactionList({
   }, [hasMore, phase, failed, fetchTransactions]);
 
   const groupedTransactions = useMemo(() => {
-    return groupTransactionsByDate(transactions);
-  }, [transactions]);
+    return groupTransactionsByDate(transactions.filter(({ id }) => deletions[id] !== "hidden"));
+  }, [transactions, deletions]);
 
   const sortedDateKeys = useMemo(() => {
     return Array.from(groupedTransactions.keys()).sort((a, b) => b.localeCompare(a));
@@ -376,93 +384,70 @@ export function TransactionList({
     </div>
   );
 
-  if (transactions.length === 0 && phase === "refresh") {
+  if (sortedDateKeys.length === 0 && phase === "refresh") {
     return (
       <div className="flex justify-center py-12">
         <LoadingSpinner size="lg" />
       </div>
     );
   }
-  if (transactions.length === 0) {
+  if (sortedDateKeys.length === 0) {
     if (failed) return retry;
     return <EmptyState t={t} />;
   }
 
   return (
-    <>
-      <div className="space-y-6">
-        {sortedDateKeys.map((dateKey) => {
-          const dayTransactions = groupedTransactions.get(dateKey)!;
-          const dailyTotal = calculateDailyTotal(dayTransactions);
-          const isNegative = dailyTotal < 0;
-          const headerTimestamp = dayTransactions[0]?.created_at ?? Date.now();
+    <div className="space-y-6">
+      {sortedDateKeys.map((dateKey) => {
+        const dayTransactions = groupedTransactions.get(dateKey)!;
+        const dailyTotal = calculateDailyTotal(dayTransactions.filter(({ id }) => !deletions[id]));
+        const isNegative = dailyTotal < 0;
+        const headerTimestamp = dayTransactions[0]?.created_at ?? Date.now();
 
-          return (
-            <Card key={dateKey} padding="sm" className="overflow-hidden">
-              <CardContent className="space-y-3">
-                <div className="flex items-center justify-between border-b border-gray-300 pb-2 dark:border-gray-500">
-                  <span className="font-medium text-gray-900 dark:text-gray-200 ml-2">
-                    {formatDateHeader(headerTimestamp, tcommon)}
-                  </span>
-                  <span
-                    className={`font-semibold mr-4 ${
-                      isNegative
-                        ? "text-red-500 dark:text-red-400"
-                        : "text-green-500 dark:text-green-400"
-                    }`}
-                  >
-                    {formatSignedCurrency(dailyTotal)}
-                  </span>
-                </div>
+        return (
+          <Card key={dateKey} padding="sm" className="overflow-hidden">
+            <CardContent className="space-y-3">
+              <div className="flex items-center justify-between border-b border-gray-300 pb-2 dark:border-gray-500">
+                <span className="font-medium text-gray-900 dark:text-gray-200 ml-2">
+                  {formatDateHeader(headerTimestamp, tcommon)}
+                </span>
+                <span
+                  className={`font-semibold mr-4 ${
+                    isNegative
+                      ? "text-red-500 dark:text-red-400"
+                      : "text-green-500 dark:text-green-400"
+                  }`}
+                >
+                  {formatSignedCurrency(dailyTotal)}
+                </span>
+              </div>
 
-                <div className="space-y-3">
-                  {[...dayTransactions]
-                    .sort((a, b) => b.created_at - a.created_at)
-                    .map((transaction) => (
-                      <TransactionCard
-                        key={transaction.id}
-                        transaction={transaction}
-                        onClick={onTransactionClick}
-                        onDelete={handleDeleteRequest}
-                      />
-                    ))}
-                </div>
-              </CardContent>
-            </Card>
-          );
-        })}
+              <div className="flex flex-col gap-3 [--swipe-gap:0.75rem]">
+                {[...dayTransactions]
+                  .sort((a, b) => b.created_at - a.created_at)
+                  .map((transaction) => (
+                    <TransactionCard
+                      key={transaction.id}
+                      transaction={transaction}
+                      onClick={onTransactionClick}
+                      onDelete={handleDelete}
+                    />
+                  ))}
+              </div>
+            </CardContent>
+          </Card>
+        );
+      })}
 
-        <div ref={loadMoreRef} className="py-4">
-          {phase === "append" && (
-            <div className="flex items-center justify-center">
-              <LoadingSpinner size="md" />
-            </div>
-          )}
-        </div>
-        {retry}
-      </div>
-
-      <Modal
-        isOpen={deleteTarget !== null}
-        onClose={handleCloseDeleteModal}
-        title={t("deleteConfirmTitle")}
-        size="md"
-      >
-        <div className="space-y-4">
-          <p className="text-gray-700 dark:text-gray-300">
-            {t("deleteConfirmMessage", { amount: formatCurrency(deleteTarget?.amount ?? 0) })}
-          </p>
-          <div className="flex gap-3 justify-end">
-            <Button variant="outline" onClick={handleCloseDeleteModal} disabled={isDeleting}>
-              {tcommon("cancel")}
-            </Button>
-            <Button variant="danger" onClick={handleConfirmDelete} isLoading={isDeleting}>
-              {tcommon("delete")}
-            </Button>
+      <div ref={loadMoreRef} className="py-4">
+        {phase === "append" && (
+          <div className="flex items-center justify-center">
+            <LoadingSpinner size="md" />
           </div>
-        </div>
-      </Modal>
-    </>
+        )}
+      </div>
+      {retry}
+    </div>
   );
 }
 

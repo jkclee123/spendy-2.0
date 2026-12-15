@@ -6,7 +6,7 @@ import { formatCurrency } from "@/lib/currency";
 interface TransactionCardProps {
   transaction: TransactionWithCategory;
   onClick?: (transaction: TransactionWithCategory) => void;
-  onDelete?: (transaction: TransactionWithCategory) => void;
+  onDelete?: (transaction: TransactionWithCategory) => void | Promise<void>;
 }
 
 export function TransactionCard({ transaction, onClick, onDelete }: TransactionCardProps) {

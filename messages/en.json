@@ -221,8 +221,6 @@
       "updated": "Transaction updated successfully",
       "deleted": "Transaction deleted successfully"
     },
-    "deleteConfirmTitle": "Delete Transaction?",
-    "deleteConfirmMessage": "This action cannot be undone. The transaction of {{amount}} will be permanently removed.",
     "list": {
       "loadFailed": "Could not load transactions.",
       "noTransactionsTitle": "No transactions",

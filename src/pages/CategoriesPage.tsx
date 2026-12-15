@@ -6,6 +6,8 @@ import { useLanguage } from "@/hooks/useLanguage";
 import { useUserCategories } from "@/hooks/useUserCategories";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import { Button } from "@/components/ui/Button";
+import { waitForSwipeExit } from "@/hooks/useSwipeGesture";
+import { useToast } from "@/components/ui/Toast";
 import { SwipeableCard } from "@/components/ui/SwipeableCard";
 import { CategoryEditModal } from "@/components/settings/CategoryEditModal";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -17,6 +19,7 @@ export function CategoriesPage() {
   const { t } = useTranslation("categories");
   const { t: tCommon } = useTranslation("common");
   const { user } = useAuth();
+  const { showToast } = useToast();
   const { lang } = useLanguage();
   const { categories, isLoading, refresh } = useUserCategories(user?.id);
   const [modalOpen, setModalOpen] = useState(false);
@@ -62,11 +65,17 @@ export function CategoriesPage() {
   const handleActivate = useCallback(
     async (category: UserCategory) => {
       if (!user) return;
-      await categoryService.activateCategory(category.id, user.id);
-      clearCatCache(user.id);
-      await refresh();
+      try {
+        const exit = waitForSwipeExit();
+        await categoryService.activateCategory(category.id, user.id);
+        clearCatCache(user.id);
+        await exit;
+        await refresh();
+      } catch {
+        showToast(t("saveFailed"), "error");
+      }
     },
-    [user, refresh]
+    [user, refresh, showToast, t]
   );
 
   const getLocalizedName = (category: UserCategory) => {
@@ -138,9 +147,9 @@ export function CategoriesPage() {
           <h3 className="mb-1 font-medium text-gray-900 dark:text-gray-200 ml-2">
             {t("inactive")}
           </h3>
-          <ul className="space-y-2">
+          <ul className="flex flex-col gap-2 [--swipe-gap:0.5rem]">
             {inactiveCategories.map((category) => (
-              <li key={category.id} className="opacity-60">
+              <li key={category.id} className="flex flex-col opacity-60">
                 <SwipeableCard
                   onClick={() => handleEdit(category)}
                   onSwipeAction={() => handleActivate(category)}

@@ -1,25 +1,25 @@
-"use client";
-
+import { useRef, useState } from "react";
+import { CheckCircle, Trash2 } from "lucide-react";
 import { useSwipeGesture } from "@/hooks/useSwipeGesture";
-import { Trash2, CheckCircle } from "lucide-react";
 
 interface SwipeableCardProps {
   children: React.ReactNode;
-  // Single action props (left-swipe only)
-  onSwipeAction?: () => void;
+  onSwipeAction?: () => void | Promise<void>;
   actionLabel?: string;
   actionColor?: "red" | "yellow" | "blue" | "green";
   onClick?: () => void;
   disabled?: boolean;
 }
 
-/**
- * Reusable card component with swipe-to-action gesture
- * - Swipe left reveals action button
- * - Swipe past threshold triggers onSwipeAction
- * - Right-swipe is disabled (no effect)
- * - Extracted from TransactionCard logic
- */
+const REVEAL_WIDTH = 60;
+const BUTTON_SIZE = 48;
+const colorClasses = {
+  red: "bg-[#ff5157]",
+  yellow: "bg-yellow-500",
+  blue: "bg-blue-500",
+  green: "bg-green-500",
+};
+
 export function SwipeableCard({
   children,
   onSwipeAction,
@@ -28,95 +28,101 @@ export function SwipeableCard({
   onClick,
   disabled = false,
 }: SwipeableCardProps) {
-  const { offset, isSwiping, hasSwiped, resetHasSwiped, ref, handlers } = useSwipeGesture({
-    onSwipeLeft: onSwipeAction,
-    threshold: 80,
-    disabled,
+  const content = useRef<HTMLDivElement>(null);
+  const [pending, setPending] = useState(false);
+  const { distance, isSwiping, open, setOpen, consumeSwipeClick, ref, handlers } = useSwipeGesture({
+    onSwipeLeft: commit,
+    revealWidth: REVEAL_WIDTH,
+    disabled: disabled || pending || !onSwipeAction,
   });
+  const Icon = actionColor === "blue" || actionColor === "green" ? CheckCircle : Trash2;
 
-  const colorClasses = {
-    red: "bg-red-500 dark:bg-red-500/80",
-    yellow: "bg-yellow-500 dark:bg-yellow-600/80",
-    blue: "bg-blue-500 dark:bg-blue-600/80",
-    green: "bg-green-500 dark:bg-green-600/80",
-  };
-
-  const isLeftActionVisible = offset <= -40;
-  const leftActionOpacity = Math.min(1, Math.abs(offset) / 40);
-
-  const handleClick = () => {
-    // Prevent click if we just performed a swipe
-    if (hasSwiped) {
-      resetHasSwiped();
-      return;
+  async function commit() {
+    if (pending || disabled || !onSwipeAction) return;
+    setOpen(false);
+    setPending(true);
+    try {
+      await onSwipeAction();
+    } finally {
+      setPending(false);
     }
+  }
 
-    if (!isSwiping && offset === 0 && onClick) {
-      onClick();
-    }
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if ((e.key === "Enter" || e.key === " ") && onClick) {
-      e.preventDefault();
-      onClick();
-    }
-  };
-
-  // Build accessible description for swipe action
-  const swipeDescription = onSwipeAction ? `Swipe left to ${actionLabel.toLowerCase()}` : undefined;
+  function activateCard() {
+    if (open) setOpen(false);
+    else if (!pending) onClick?.();
+  }
 
   return (
-    <div className="relative overflow-hidden" aria-label={swipeDescription || undefined}>
-      {/* Left action background layer (swipe left reveals right side) */}
-      {onSwipeAction && (
+    <div
+      ref={ref}
+      inert={pending}
+      className={`grid overflow-hidden motion-safe:transition-[grid-template-rows,margin] motion-safe:duration-150 ${
+        pending
+          ? "grid-rows-[0fr] -mb-[var(--swipe-gap,0px)] motion-safe:delay-200"
+          : "grid-rows-[1fr]"
+      }`}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && open) {
+          setOpen(false);
+          content.current?.focus();
+        }
+      }}
+    >
+      <div className="relative overflow-hidden">
         <div
+          ref={content}
+          role={onClick ? "button" : undefined}
+          tabIndex={onClick ? 0 : undefined}
+          onClick={() => {
+            if (!consumeSwipeClick()) activateCard();
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              activateCard();
+            }
+          }}
+          {...handlers}
+          style={{
+            transform: pending ? "translateX(-100%)" : `translateX(${-distance}px)`,
+            touchAction: "pan-y pinch-zoom",
+          }}
           className={`
-            absolute inset-0 flex items-center justify-end rounded-xl
-            ${colorClasses[actionColor]} px-4 transition-opacity duration-200
-            ${isLeftActionVisible ? "opacity-100" : "opacity-0"}
+            relative flex min-h-[72px] select-none items-center justify-between rounded-xl
+            border border-gray-400 bg-white p-4 dark:border-gray-500 dark:bg-gray-800
+            ${onClick ? "cursor-pointer hover:border-black hover:shadow-sm dark:hover:border-gray-400" : ""}
+            ${isSwiping ? "cursor-grabbing" : "motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out"}
           `}
-          aria-hidden="true"
         >
-          <div
-            className="flex items-center gap-2 text-gray-100"
-            style={{ opacity: leftActionOpacity }}
-          >
-            {actionColor === "blue" || actionColor === "green" ? (
-              <CheckCircle className="h-6 w-6" aria-hidden="true" />
-            ) : (
-              <Trash2 className="h-6 w-6" aria-hidden="true" />
-            )}
-            <span className="font-medium">{actionLabel}</span>
-          </div>
+          {children}
         </div>
-      )}
-
-      {/* Card content layer */}
-      <div
-        ref={ref}
-        role={onClick ? "button" : undefined}
-        tabIndex={onClick ? 0 : undefined}
-        onClick={onClick ? handleClick : undefined}
-        onKeyDown={onClick ? handleKeyDown : undefined}
-        {...handlers}
-        style={{
-          transform: `translateX(${offset}px)`,
-          transition: isSwiping ? "none" : "transform 0.3s ease-out",
-        }}
-        className={`
-          relative flex min-h-[72px] select-none items-center justify-between rounded-xl 
-          border border-gray-400 bg-white p-4
-          dark:border-gray-500 dark:bg-gray-800
-          ${
-            onClick && offset === 0
-              ? "cursor-pointer hover:border-black dark:hover:border-gray-400 hover:shadow-sm focus:outline-none"
-              : ""
-          }
-          ${isSwiping ? "cursor-grabbing" : ""}
-        `}
-      >
-        {children}
+        {onSwipeAction && !disabled && (
+          <button
+            type="button"
+            aria-label={actionLabel}
+            onFocus={() => setOpen(true)}
+            onClick={commit}
+            className={`absolute right-0 top-1/2 flex items-center justify-center rounded-full text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gray-900
+              ${colorClasses[actionColor]}
+              ${open && !isSwiping ? "" : "pointer-events-none"}
+              ${isSwiping ? "" : "motion-safe:transition-[width,transform] motion-safe:duration-200 motion-safe:ease-out"}`}
+            style={{
+              height: BUTTON_SIZE,
+              width: pending
+                ? "100%"
+                : Math.max(BUTTON_SIZE, distance - (REVEAL_WIDTH - BUTTON_SIZE)),
+              transform: `translateY(-50%) scale(${pending ? 1 : Math.min(1, distance / REVEAL_WIDTH)})`,
+              transformOrigin: "right center",
+            }}
+          >
+            <Icon
+              className={`absolute h-5 w-5 -translate-x-1/2 motion-safe:transition-[left] motion-safe:duration-200 motion-safe:ease-out ${pending ? "left-6" : "left-1/2"}`}
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+          </button>
+        )}
       </div>
     </div>
   );

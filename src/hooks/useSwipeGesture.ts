@@ -1,183 +1,115 @@
-"use client";
-
-import { useState, useCallback, useRef, useEffect } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 
 interface SwipeGestureConfig {
   onSwipeLeft?: () => void;
-  threshold?: number;
   disabled?: boolean;
+  revealWidth: number;
 }
 
-interface SwipeGestureReturn {
-  offset: number;
-  isSwiping: boolean;
-  hasSwiped: boolean;
-  resetHasSwiped: () => void;
-  ref: React.RefObject<HTMLDivElement | null>;
-  handlers: {
-    onMouseDown: (e: React.MouseEvent) => void;
-    onMouseMove: (e: React.MouseEvent) => void;
-    onMouseUp: () => void;
-    onMouseLeave: () => void;
-  };
+interface Drag {
+  id: number;
+  x: number;
+  y: number;
+  width: number;
+  start: number;
+  horizontal: boolean;
 }
 
-const SWIPE_START_THRESHOLD = 10;
+// Match the card's 200ms sweep followed by the 150ms collapse.
+export function waitForSwipeExit(): Promise<void> {
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return Promise.resolve();
+  return new Promise((resolve) => window.setTimeout(resolve, 350));
+}
 
-/**
- * Custom hook for handling swipe gestures on elements
- * Extracted from TransactionCard swipe logic
- *
- * @param config Configuration for swipe behavior
- * @returns Object containing offset, isSwiping state, and event handlers
- */
-export function useSwipeGesture(config: SwipeGestureConfig): SwipeGestureReturn {
-  const { onSwipeLeft, threshold = 80, disabled = false } = config;
-
-  const [offset, setOffset] = useState(0);
-  const [isSwiping, setIsSwiping] = useState(false);
-  const touchStartX = useRef<number | null>(null);
-  const touchStartY = useRef<number | null>(null);
-  const swipeDirectionLocked = useRef<"horizontal" | "vertical" | null>(null);
-  const currentOffset = useRef(0);
-  const hasSwipedRef = useRef(false);
-  const elementRef = useRef<HTMLDivElement>(null);
-
-  const handleDragStart = useCallback(
-    (clientX: number) => {
-      if (disabled) return;
-      touchStartX.current = clientX;
-      setIsSwiping(true);
-      hasSwipedRef.current = false;
-    },
-    [disabled]
-  );
-
-  const handleDragMove = useCallback(
-    (clientX: number) => {
-      if (disabled || touchStartX.current === null) return;
-
-      const diff = clientX - touchStartX.current;
-
-      if (Math.abs(diff) > SWIPE_START_THRESHOLD) {
-        hasSwipedRef.current = true;
-      }
-
-      const newOffset = Math.max(-150, Math.min(0, diff));
-      currentOffset.current = newOffset;
-      setOffset(newOffset);
-    },
-    [disabled]
-  );
-
-  const handleDragEnd = useCallback(() => {
-    if (disabled) return;
-
-    setIsSwiping(false);
-    touchStartX.current = null;
-
-    if (currentOffset.current <= -threshold && onSwipeLeft) {
-      onSwipeLeft();
-    }
-
-    setOffset(0);
-    currentOffset.current = 0;
-  }, [disabled, threshold, onSwipeLeft]);
+export function useSwipeGesture({ onSwipeLeft, disabled, revealWidth }: SwipeGestureConfig) {
+  const ref = useRef<HTMLDivElement>(null);
+  const drag = useRef<Drag | null>(null);
+  const suppressClick = useRef(false);
+  const [open, setOpen] = useState(false);
+  const [distance, setDistance] = useState<number | null>(null);
 
   useEffect(() => {
-    const element = elementRef.current;
-    if (!element) return;
-
-    const handleTouchStart = (e: TouchEvent) => {
-      touchStartY.current = e.touches[0].clientY;
-      swipeDirectionLocked.current = null;
-      handleDragStart(e.touches[0].clientX);
-    };
-
-    const handleTouchMove = (e: TouchEvent) => {
-      if (touchStartX.current === null || touchStartY.current === null) return;
-
-      const deltaX = Math.abs(e.touches[0].clientX - touchStartX.current);
-      const deltaY = Math.abs(e.touches[0].clientY - touchStartY.current);
-
-      if (swipeDirectionLocked.current === null && (deltaX > 5 || deltaY > 5)) {
-        swipeDirectionLocked.current = deltaX >= deltaY ? "horizontal" : "vertical";
-      }
-
-      if (swipeDirectionLocked.current === "horizontal") {
-        e.preventDefault();
-        handleDragMove(e.touches[0].clientX);
-      }
-    };
-
-    const handleTouchEnd = () => {
-      touchStartY.current = null;
-      swipeDirectionLocked.current = null;
-      handleDragEnd();
-    };
-
-    const handleTouchCancel = () => {
-      touchStartY.current = null;
-      touchStartX.current = null;
-      swipeDirectionLocked.current = null;
-      currentOffset.current = 0;
-      hasSwipedRef.current = false;
-      setIsSwiping(false);
-      setOffset(0);
-    };
-
-    element.addEventListener("touchstart", handleTouchStart, { passive: true });
-    element.addEventListener("touchmove", handleTouchMove, { passive: false });
-    element.addEventListener("touchend", handleTouchEnd, { passive: true });
-    element.addEventListener("touchcancel", handleTouchCancel, { passive: true });
-
-    return () => {
-      element.removeEventListener("touchstart", handleTouchStart);
-      element.removeEventListener("touchmove", handleTouchMove);
-      element.removeEventListener("touchend", handleTouchEnd);
-      element.removeEventListener("touchcancel", handleTouchCancel);
-    };
-  }, [handleDragStart, handleDragMove, handleDragEnd]);
-
-  const handleMouseDown = useCallback(
-    (e: React.MouseEvent) => {
-      handleDragStart(e.clientX);
-    },
-    [handleDragStart]
-  );
-
-  const handleMouseMove = useCallback(
-    (e: React.MouseEvent) => {
-      handleDragMove(e.clientX);
-    },
-    [handleDragMove]
-  );
-
-  const handleMouseUp = useCallback(() => {
-    handleDragEnd();
-  }, [handleDragEnd]);
-
-  const handleMouseLeave = useCallback(() => {
-    if (isSwiping) {
-      handleDragEnd();
+    if (!open) return;
+    function dismiss(event: Event) {
+      if (!ref.current?.contains(event.target as Node)) setOpen(false);
     }
-  }, [isSwiping, handleDragEnd]);
+    document.addEventListener("pointerdown", dismiss, true);
+    document.addEventListener("focusin", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss, true);
+      document.removeEventListener("focusin", dismiss);
+    };
+  }, [open]);
 
-  const resetHasSwiped = useCallback(() => {
-    hasSwipedRef.current = false;
-  }, []);
+  function onPointerDown(event: PointerEvent<HTMLDivElement>) {
+    if (disabled || !onSwipeLeft || event.button !== 0 || !event.isPrimary) return;
+    suppressClick.current = false;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    drag.current = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      width: event.currentTarget.offsetWidth,
+      start: open ? revealWidth : 0,
+      horizontal: false,
+    };
+  }
+
+  function onPointerMove(event: PointerEvent<HTMLDivElement>) {
+    const gesture = drag.current;
+    if (!gesture || gesture.id !== event.pointerId) return;
+    const dx = gesture.x - event.clientX;
+    const dy = gesture.y - event.clientY;
+    if (!gesture.horizontal) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return;
+      suppressClick.current = true;
+      if (Math.abs(dy) >= Math.abs(dx)) {
+        drag.current = null;
+        return;
+      }
+      gesture.horizontal = true;
+    }
+    setDistance(Math.max(0, Math.min(gesture.start + dx, gesture.width)));
+  }
+
+  function cancel(event: PointerEvent<HTMLDivElement>) {
+    if (drag.current?.id !== event.pointerId) return;
+    drag.current = null;
+    setDistance(null);
+  }
+
+  function onPointerUp(event: PointerEvent<HTMLDivElement>) {
+    const gesture = drag.current;
+    if (!gesture || gesture.id !== event.pointerId) return;
+    cancel(event);
+    if (!gesture.horizontal || disabled) return;
+
+    // Use the final position so reversing a long swipe can still cancel the action.
+    const released = gesture.start + gesture.x - event.clientX;
+    const threshold = Math.max(revealWidth * 2, gesture.width / 2);
+    setOpen(released >= revealWidth / 2 && released < threshold);
+    if (released >= threshold) onSwipeLeft?.();
+  }
+
+  function consumeSwipeClick() {
+    if (!suppressClick.current) return false;
+    suppressClick.current = false;
+    return true;
+  }
 
   return {
-    offset,
-    isSwiping,
-    hasSwiped: hasSwipedRef.current,
-    resetHasSwiped,
-    ref: elementRef,
+    ref,
+    open,
+    setOpen,
+    distance: distance ?? (open ? revealWidth : 0),
+    isSwiping: distance !== null,
+    consumeSwipeClick,
     handlers: {
-      onMouseDown: handleMouseDown,
-      onMouseMove: handleMouseMove,
-      onMouseUp: handleMouseUp,
-      onMouseLeave: handleMouseLeave,
+      onPointerDown,
+      onPointerMove,
+      onPointerUp,
+      onPointerCancel: cancel,
+      onLostPointerCapture: cancel,
     },
   };
 }
