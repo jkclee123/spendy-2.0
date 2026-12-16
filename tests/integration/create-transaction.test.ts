@@ -152,7 +152,7 @@ it.each([
   expect(generateRequestDetails).toHaveBeenCalledExactlyOnceWith(
     { endpoint, keys: { p256dh: "key", auth: "auth" } },
     JSON.stringify({ ...testCase.notification, notificationId }),
-    expect.objectContaining({ TTL: 300 })
+    expect.objectContaining({ TTL: 300, urgency: "high" })
   );
   expect(pushFetch).toHaveBeenCalledExactlyOnceWith(
     endpoint,

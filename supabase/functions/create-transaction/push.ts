@@ -116,7 +116,7 @@ async function sendOutcome(
         const request = webPush.generateRequestDetails(
           { endpoint, keys: { p256dh, auth: auth_key } },
           JSON.stringify({ ...message, notificationId }),
-          { vapidDetails, TTL: 300 }
+          { vapidDetails, TTL: 300, urgency: "high" }
         );
         stage = "send request";
         const response = await fetch(endpoint, {
