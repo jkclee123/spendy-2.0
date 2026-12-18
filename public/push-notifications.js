@@ -66,13 +66,16 @@ function updateNotification(id, changes) {
 
 async function handlePush(event) {
   const receivedAt = Date.now();
-  let payload;
-  try {
-    payload = event.data?.json();
-  } catch {
-    // Treat non-JSON and missing fields as invalid without logging the payload.
+  const proposed = event.notification;
+  let payload = proposed;
+  if (!proposed) {
+    try {
+      payload = event.data?.json();
+    } catch {
+      // Treat non-JSON and missing fields as invalid without logging the payload.
+    }
   }
-  const remoteId = payload?.notificationId;
+  const remoteId = proposed ? proposed.data?.notificationId : payload?.notificationId;
   const id =
     typeof remoteId === "string" &&
     /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(remoteId)
@@ -88,11 +91,14 @@ async function handlePush(event) {
   // Request display immediately, even if IndexedDB is slow or unavailable.
   let result;
   try {
-    await self.registration.showNotification(payload.title, {
+    const options = {
       body: payload.body,
       icon: "/icons/icon-192x192.png",
       data: { notificationId: id },
-    });
+    };
+    // WebKit requires a navigation URL when replacing a declarative notification.
+    if (proposed) options.navigate = new URL("/transactions", self.location.origin).href;
+    await self.registration.showNotification(payload.title, options);
     result = { status: "accepted", displayAt: Date.now() };
   } catch (error) {
     const knownErrors = [

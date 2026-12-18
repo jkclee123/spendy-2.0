@@ -9,6 +9,8 @@ vi.mock("npm:@supabase/supabase-js@2.120.0", () => ({ createClient }));
 vi.mock("npm:web-push@3.6.7", () => ({ default: { generateRequestDetails } }));
 
 const token = "A".repeat(43);
+// JSON escapes each of these non-whitespace control characters into six bytes.
+const escapedField = "\u0001".repeat(120);
 const authorize = (lang = "en", requestCount = 1) => ({
   data: [{ user_id: "user-1", lang, request_count: requestCount, window_start: Date.now() }],
 });
@@ -68,6 +70,7 @@ it.each([
   },
   {
     payload: { amount: 123, category: "食飯" },
+    provider: "google",
     language: "zh-HK",
     saveFails: false,
     status: 201,
@@ -93,9 +96,18 @@ it.each([
       body: "Restaurant · invalid · Coffee\n請輸入大於零的金額。",
     },
   },
+  {
+    payload: { amount: escapedField, name: escapedField, category: escapedField },
+    language: "zh-HK",
+    saveFails: false,
+    status: 400,
+    notification: { title: "記錄失敗", body: "請輸入大於零的金額。" },
+  },
 ])("sends the transaction outcome after a $status response", async (testCase) => {
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-  const endpoint = "https://web.push.apple.com/token";
+  const provider = testCase.provider ?? "apple";
+  const endpoint =
+    provider === "apple" ? "https://web.push.apple.com/token" : "https://fcm.googleapis.com/token";
   const serve = vi.fn<(handler: (request: Request) => Promise<Response>) => void>();
   vi.stubGlobal("Deno", { serve, env: { get: vi.fn(() => "configured") } });
   const waitUntil = vi.fn<(task: Promise<void>) => void>();
@@ -143,15 +155,32 @@ it.each([
   expect(waitUntil).toHaveBeenCalledTimes(1);
   await waitUntil.mock.calls[0][0];
   expect(selectSubscriptions).toHaveBeenCalledWith("user_id", "user-1");
-  const { notificationId } = JSON.parse(generateRequestDetails.mock.calls[0][1]);
+  const plaintext: string = generateRequestDetails.mock.calls[0][1];
+  const { notificationId } = JSON.parse(plaintext);
   expect(notificationId).toMatch(/^[a-f0-9-]{36}$/);
+  const legacyPayload = { ...testCase.notification, notificationId };
+  expect(JSON.parse(plaintext)).toEqual(
+    provider === "apple"
+      ? {
+          ...legacyPayload,
+          web_push: 8030,
+          mutable: true,
+          notification: {
+            ...testCase.notification,
+            navigate: "https://spendy2.vercel.app/transactions",
+            data: { notificationId },
+          },
+        }
+      : legacyPayload
+  );
+  expect(Buffer.byteLength(plaintext) + 103).toBeLessThanOrEqual(4096);
   expect(warn).toHaveBeenCalledWith(
-    "Transaction push subscription expired at apple (HTTP 410)",
+    `Transaction push subscription expired at ${provider} (HTTP 410)`,
     notificationId
   );
   expect(generateRequestDetails).toHaveBeenCalledExactlyOnceWith(
     { endpoint, keys: { p256dh: "key", auth: "auth" } },
-    JSON.stringify({ ...testCase.notification, notificationId }),
+    plaintext,
     expect.objectContaining({ TTL: 300, urgency: "high" })
   );
   expect(pushFetch).toHaveBeenCalledExactlyOnceWith(

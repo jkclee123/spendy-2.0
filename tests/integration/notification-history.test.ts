@@ -88,6 +88,47 @@ it("records sanitized errors, malformed pushes and messages from the previous se
   expect(worker.showNotification).toHaveBeenCalledTimes(2);
 });
 
+it.each(["accepted", "failed"])(
+  "records a declarative push as %s after one display request",
+  async (status) => {
+    const worker = createWorker();
+    if (status === "failed") worker.showNotification.mockRejectedValueOnce(new TypeError());
+    await worker.dispatch("push", {
+      data: null,
+      notification: {
+        title: payload.title,
+        body: payload.body,
+        navigate: "https://untrusted.example/",
+        data: { notificationId: payload.notificationId },
+      },
+    });
+    expect(worker.showNotification).toHaveBeenCalledExactlyOnceWith(payload.title, {
+      body: payload.body,
+      icon: "/icons/icon-192x192.png",
+      navigate: "https://example.org/transactions",
+      data: { notificationId: payload.notificationId },
+    });
+    expect(await worker.history()).toEqual([
+      expect.objectContaining({ id: payload.notificationId, status }),
+    ]);
+  }
+);
+
+it("uses the legacy fields when the browser passes declarative JSON as raw push data", async () => {
+  const worker = createWorker();
+  await worker.push({ ...payload, web_push: 8030, mutable: true, notification: {} });
+  expect(worker.showNotification).toHaveBeenCalledExactlyOnceWith(payload.title, {
+    body: payload.body,
+    icon: "/icons/icon-192x192.png",
+    data: { notificationId: payload.notificationId },
+  });
+  await worker.tap(payload.notificationId);
+  expect(worker.openWindow).toHaveBeenCalledExactlyOnceWith("https://example.org/transactions");
+  expect(await worker.history()).toEqual([
+    expect.objectContaining({ id: payload.notificationId, openedAt: expect.any(Number) }),
+  ]);
+});
+
 it("displays immediately and opens transactions even when local storage fails", async () => {
   const database = new IDBFactory();
   vi.spyOn(database, "open").mockImplementation(() => {

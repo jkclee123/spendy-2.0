@@ -3,6 +3,11 @@ import type { SupabaseClient } from "npm:@supabase/supabase-js@2.120.0";
 // @ts-types="npm:@types/web-push@3.6.4"
 import webPush from "npm:web-push@3.6.7";
 
+const transactionsUrl = "https://spendy2.vercel.app/transactions";
+// RFC 8291 leaves 3993 bytes of plaintext after aes128gcm overhead.
+const maxPushPlaintextBytes = 3993;
+const encoder = new TextEncoder();
+
 const messages = {
   en: {
     saved: "Transaction saved",
@@ -61,6 +66,17 @@ function formatMessage(outcome: Outcome, language: "en" | "zh-HK") {
   return { title: text.failed, body: `${details}\n${text[outcome.reason]}` };
 }
 
+function formatApplePayload(title: string, body: string, notificationId: string) {
+  return JSON.stringify({
+    title,
+    body,
+    notificationId,
+    web_push: 8030,
+    mutable: true,
+    notification: { title, body, navigate: transactionsUrl, data: { notificationId } },
+  });
+}
+
 function getPushProvider(endpoint: string) {
   let url: URL;
   try {
@@ -112,10 +128,20 @@ async function sendOutcome(
       let stage = "prepare request";
       try {
         const locale = user.lang === "system" ? device_language : user.lang;
-        const message = formatMessage(outcome, locale === "zh-HK" ? "zh-HK" : "en");
+        const language = locale === "zh-HK" ? "zh-HK" : "en";
+        const { title, body } = formatMessage(outcome, language);
+        let payload = JSON.stringify({ title, body, notificationId });
+        if (provider === "apple") {
+          payload = formatApplePayload(title, body, notificationId);
+          if (encoder.encode(payload).byteLength > maxPushPlaintextBytes) {
+            // Keep the localized outcome when duplicated details and JSON escaping exceed the limit.
+            const fallbackBody = outcome.success ? "" : messages[language][outcome.reason];
+            payload = formatApplePayload(title, fallbackBody, notificationId);
+          }
+        }
         const request = webPush.generateRequestDetails(
           { endpoint, keys: { p256dh, auth: auth_key } },
-          JSON.stringify({ ...message, notificationId }),
+          payload,
           { vapidDetails, TTL: 300, urgency: "high" }
         );
         stage = "send request";
