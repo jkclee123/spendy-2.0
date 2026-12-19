@@ -152,3 +152,32 @@ it("keeps the newest 100 pushes when multiple events arrive together", async () 
   expect(new Set(entries.map((item) => item.id))).toEqual(new Set(ids));
   expect(entries.every((item) => item.status === "accepted")).toBe(true);
 });
+
+it.each(["declarative", "legacy"])(
+  "displays a %s mode B push immediately and skips all history on receipt and click",
+  async (format) => {
+    const indexedDB = new IDBFactory();
+    const open = vi.spyOn(indexedDB, "open");
+    const worker = createWorker(indexedDB);
+    const data = { notificationId: payload.notificationId, skipNotificationHistory: true };
+    const received =
+      format === "declarative"
+        ? worker.dispatch("push", { data: null, notification: { ...payload, data } })
+        : worker.push({ ...payload, ...data });
+    expect(worker.showNotification).toHaveBeenCalledExactlyOnceWith(
+      payload.title,
+      expect.objectContaining({ data })
+    );
+    await received;
+    await worker.dispatch("notificationclick", { notification: { close: vi.fn(), data } });
+    expect(worker.openWindow).toHaveBeenCalledExactlyOnceWith("https://example.org/transactions");
+    expect(open).not.toHaveBeenCalled();
+  }
+);
+
+it("handles a push with null data and no proposed notification", async () => {
+  const worker = createWorker();
+  await worker.dispatch("push", { data: null });
+  expect(worker.showNotification).not.toHaveBeenCalled();
+  expect(await worker.history()).toEqual([expect.objectContaining({ status: "invalid" })]);
+});

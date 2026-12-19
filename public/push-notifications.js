@@ -75,6 +75,8 @@ async function handlePush(event) {
       // Treat non-JSON and missing fields as invalid without logging the payload.
     }
   }
+  const skipHistory =
+    (proposed ? proposed.data?.skipNotificationHistory : payload?.skipNotificationHistory) === true;
   const remoteId = proposed ? proposed.data?.notificationId : payload?.notificationId;
   const id =
     typeof remoteId === "string" &&
@@ -82,19 +84,24 @@ async function handlePush(event) {
       ? remoteId
       : crypto.randomUUID();
   if (typeof payload?.title !== "string" || typeof payload?.body !== "string") {
-    return recordNotification((entries) => entries.unshift({ id, receivedAt, status: "invalid" }));
+    if (!skipHistory) {
+      await recordNotification((entries) => entries.unshift({ id, receivedAt, status: "invalid" }));
+    }
+    return;
   }
 
-  const received = recordNotification((entries) =>
-    entries.unshift({ id, receivedAt, status: "received" })
-  );
+  const received = skipHistory
+    ? undefined
+    : recordNotification((entries) => entries.unshift({ id, receivedAt, status: "received" }));
   // Request display immediately, even if IndexedDB is slow or unavailable.
   let result;
   try {
     const options = {
       body: payload.body,
       icon: "/icons/icon-192x192.png",
-      data: { notificationId: id },
+      data: skipHistory
+        ? { notificationId: id, skipNotificationHistory: true }
+        : { notificationId: id },
     };
     // WebKit requires a navigation URL when replacing a declarative notification.
     if (proposed) options.navigate = new URL("/transactions", self.location.origin).href;
@@ -113,8 +120,10 @@ async function handlePush(event) {
     const code = knownErrors.includes(error?.name) ? error.name : "Error";
     result = { status: "failed", displayAt: Date.now(), error: code };
   }
-  await received;
-  await updateNotification(id, result);
+  if (!skipHistory) {
+    await received;
+    await updateNotification(id, result);
+  }
 }
 
 self.addEventListener("push", (event) => {
@@ -124,7 +133,9 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const id = event.notification.data?.notificationId;
-  if (id) event.waitUntil(updateNotification(id, { openedAt: Date.now() }));
+  if (id && event.notification.data?.skipNotificationHistory !== true) {
+    event.waitUntil(updateNotification(id, { openedAt: Date.now() }));
+  }
   const target = new URL("/transactions", self.location.origin).href;
 
   event.waitUntil(

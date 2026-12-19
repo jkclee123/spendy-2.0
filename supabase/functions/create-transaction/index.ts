@@ -1,6 +1,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.120.0";
 import {
   getPushPublicKey,
+  handlePushTrial,
   notifyTransactionOutcome,
   type FailureReason,
   type SubmittedDetails,
@@ -44,11 +45,19 @@ async function readBody(req: Request): Promise<unknown> {
   }
 }
 
+function createServiceClient() {
+  return createClient(
+    Deno.env.get("SUPABASE_URL") ?? "",
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
+  );
+}
+
 Deno.serve(async (req: Request) => {
-  if (
-    req.method === "GET" &&
-    new URL(req.url).pathname.endsWith("/create-transaction/push-config")
-  ) {
+  const path = new URL(req.url).pathname;
+  if (/\/create-transaction\/push-test\/?$/.test(path)) {
+    return handlePushTrial(req, createServiceClient);
+  }
+  if (req.method === "GET" && path.endsWith("/create-transaction/push-config")) {
     const publicKey = getPushPublicKey();
     return Response.json(publicKey ? { publicKey } : { error: "Web Push is unavailable" }, {
       status: publicKey ? 200 : 503,
@@ -74,10 +83,7 @@ Deno.serve(async (req: Request) => {
     });
   }
   // Create service-role Supabase client
-  const supabase = createClient(
-    Deno.env.get("SUPABASE_URL") ?? "",
-    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
-  );
+  const supabase = createServiceClient();
 
   const { data: authorization, error: authError } = await supabase.rpc(
     "authorize_shortcut_request",
