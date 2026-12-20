@@ -229,6 +229,7 @@
     "saving": "Saving...",
     "selectCategory": "Select a category",
     "clearAmount": "Clear amount",
+    "clearTransactionName": "Clear name",
     "clearName": "Clear name filter",
     "addPlus": "Add plus operator",
     "addMinus": "Add minus operator",

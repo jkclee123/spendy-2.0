@@ -1,4 +1,5 @@
 import { useState, FormEvent, useCallback, useEffect, useRef } from "react";
+import { X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Transaction } from "@/types";
 import { Button } from "@/components/ui/Button";
@@ -88,6 +89,7 @@ export function TransactionForm({
   const [dateModified, setDateModified] = useState(false);
   const [isTouchDevice, setIsTouchDevice] = useState(true);
   const amountInputRef = useRef<HTMLInputElement>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const mq = window.matchMedia("(pointer: coarse)");
@@ -395,18 +397,36 @@ export function TransactionForm({
         >
           {t("name")}
         </label>
-        <input
-          type="text"
-          id="name"
-          value={name}
-          onChange={(e) => {
-            setName(e.target.value);
-            if (errors.name) setErrors((prev) => ({ ...prev, name: undefined }));
-          }}
-          placeholder={type === "income" ? t("namePlaceholderIncome") : t("namePlaceholder")}
-          disabled={isSubmitting}
-          className={`w-full min-w-0 rounded-xl border bg-white py-3 px-4 text-base text-gray-900 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-600 placeholder:text-gray-400 dark:placeholder:text-gray-500 transition-colors duration-200 disabled:cursor-not-allowed disabled:bg-gray-100 dark:disabled:bg-gray-950 disabled:text-gray-500 focus:outline-none ${errors.name ? "border-red-500" : "border-gray-400 dark:border-gray-500 hover:border-black dark:hover:border-gray-400"}`}
-        />
+        <div className="relative">
+          <input
+            ref={nameInputRef}
+            type="text"
+            id="name"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              if (errors.name) setErrors((prev) => ({ ...prev, name: undefined }));
+            }}
+            placeholder={type === "income" ? t("namePlaceholderIncome") : t("namePlaceholder")}
+            disabled={isSubmitting}
+            className={`w-full min-w-0 rounded-xl border bg-white py-3 pl-4 pr-12 text-base text-gray-900 dark:bg-gray-800 dark:text-gray-200 dark:border-gray-600 placeholder:text-gray-400 dark:placeholder:text-gray-500 transition-colors duration-200 disabled:cursor-not-allowed disabled:bg-gray-100 dark:disabled:bg-gray-950 disabled:text-gray-500 focus:outline-none ${errors.name ? "border-red-500" : "border-gray-400 dark:border-gray-500 hover:border-black dark:hover:border-gray-400"}`}
+          />
+          {name && (
+            <button
+              type="button"
+              onClick={() => {
+                setName("");
+                if (errors.name) setErrors((prev) => ({ ...prev, name: undefined }));
+                nameInputRef.current?.focus();
+              }}
+              disabled={isSubmitting}
+              className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 disabled:cursor-not-allowed disabled:opacity-20"
+              aria-label={t("clearTransactionName")}
+            >
+              <X size={16} aria-hidden="true" />
+            </button>
+          )}
+        </div>
         {errors.name && (
           <p className="mt-1.5 text-sm text-red-500 dark:text-red-400">{errors.name}</p>
         )}

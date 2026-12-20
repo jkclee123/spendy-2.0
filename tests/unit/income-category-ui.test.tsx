@@ -201,6 +201,39 @@ describe("CategoryEditModal income toggle regressions", () => {
   });
 });
 
+it("clears a saved transaction name and keeps the field focused until explicitly saved", async () => {
+  renderUI(
+    <TransactionForm
+      userId="user"
+      initialData={{
+        id: "tx",
+        user_id: "user",
+        type: "expense",
+        amount: 100,
+        name: "Lunch",
+        category_id: "food",
+        created_at: 1_700_000_000_000,
+      }}
+    />
+  );
+  const name = screen.getByRole<HTMLInputElement>("textbox", { name: "Name" });
+  expect(name.value).toBe("Lunch");
+
+  fireEvent.click(screen.getByRole("button", { name: "Clear name" }));
+
+  expect(name.value).toBe("");
+  expect(document.activeElement).toBe(name);
+  expect(screen.queryByRole("button", { name: "Clear name" })).toBeNull();
+  expect(mocks.updateTransaction).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+  await waitFor(() =>
+    expect(mocks.updateTransaction).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "tx", name: "", amount: 100, categoryId: "food" })
+    )
+  );
+});
+
 describe("TransactionForm income category regressions", () => {
   it("shows a category dropdown for income with only active categories of the selected type", () => {
     renderUI(<TransactionForm userId="user" />);
