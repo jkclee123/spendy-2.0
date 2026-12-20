@@ -121,7 +121,7 @@
         "active": "Active",
         "inactive": "Inactive",
         "unknown": "Unknown",
-        "description": "This device keeps the last 100 notifications until you sign out. An accepted display request doesn’t confirm a banner appeared.",
+        "description": "Alerts displayed directly by Apple devices won’t appear here. This device keeps the last 100 entries until you sign out. An accepted display request doesn’t confirm a banner appeared.",
         "loading": "Loading history…",
         "unavailable": "Couldn’t read notification history. Reopen Spendy and try again.",
         "empty": "No notifications recorded on this device yet.",

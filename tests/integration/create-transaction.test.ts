@@ -165,11 +165,9 @@ it.each([
       ? {
           ...legacyPayload,
           web_push: 8030,
-          mutable: true,
           notification: {
             ...testCase.notification,
             navigate: "https://spendy2.vercel.app/transactions",
-            data: { notificationId },
           },
         }
       : legacyPayload

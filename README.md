@@ -205,7 +205,7 @@ bash scripts/supabase-cloud.sh deploy
 
 Transaction notifications require migration `019_push_subscriptions.sql` and three Edge Function secrets: `WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_PRIVATE_KEY`, and `WEB_PUSH_SUBJECT`. Generate a VAPID key pair once per project and use an HTTPS contact URL or a `mailto:` address as the subject. Spendy fetches the public key from `GET /functions/v1/create-transaction/push-config`.
 
-Apple subscriptions receive a declarative fallback that opens Transactions even when the service worker cannot display the notification. Local history records worker activity, so it can miss fallback displays and taps handled directly by Safari. [Apple’s Declarative Web Push walkthrough](https://developer.apple.com/videos/play/wwdc2025/235/)
+On supported Apple devices, Safari displays transaction alerts directly without running Spendy’s service worker. Tapping an alert opens Transactions. These alerts do not appear in Spendy’s local notification history. Older browsers can still use the service worker through the legacy fields in the same payload. [Apple’s Declarative Web Push walkthrough](https://developer.apple.com/videos/play/wwdc2025/235/)
 
 #### Supabase Keychain prompt or token expiry
 

@@ -66,11 +66,12 @@ function formatMessage(outcome: Outcome, language: "en" | "zh-HK") {
   return { title: text.failed, body: `${details}\n${text[outcome.reason]}` };
 }
 
+// Payment alerts use direct display. Only diagnostic trials opt into worker processing.
 function formatApplePayload(
   title: string,
   body: string,
   notificationId: string,
-  mode: "A" | "B" | "C" = "A"
+  mode: "A" | "B" | "C" = "C"
 ) {
   const historyMarker = mode === "B" ? { skipNotificationHistory: true } : {};
   return JSON.stringify({
