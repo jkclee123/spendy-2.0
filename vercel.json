@@ -1,4 +1,6 @@
 {
+  "installCommand": "bunx bun@$(cat .bun-version) install --frozen-lockfile",
+  "buildCommand": "bunx bun@$(cat .bun-version) run build",
   "headers": [
     {
       "source": "/(.*)",
