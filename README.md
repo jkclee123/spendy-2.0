@@ -101,7 +101,9 @@ Bun runs the existing `vitest` imports and jsdom annotations directly. Append a 
 
 Three integration tests start temporary PostgreSQL clusters and never connect to Supabase. Local runs skip them if `initdb`, `pg_ctl`, or `psql` is missing from `PATH`. No running database service is required. CI requires all three tools and runs the full suite.
 
-The weekly update waits three days after a package release. It verifies a frozen install, formatting, type-aware lint, full type checks, coverage, the high-severity audit, and the production build before pushing.
+On pushes to `main`, [CI](.github/workflows/ci.yml) checks formatting, runs type-aware lint, type checks the app and tests, runs the full Bun suite with PostgreSQL 16, and builds for production using the frozen lockfile.
+
+The [weekly update](.github/workflows/bun-update.yml) waits three days after a package release. It runs the same checks plus coverage and a high-severity dependency audit before pushing.
 
 ### Project Structure
 

@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Require PostgreSQL 16 for integration tests
+        run: |
+          bin=/usr/lib/postgresql/16/bin
+          for tool in initdb pg_ctl psql; do test -x "$bin/$tool"; done
+          echo "$bin" >> "$GITHUB_PATH"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Check formatting
+        run: bun fmt --check
+
+      - name: Lint
+        run: bun lint --type-aware --quiet
+
+      - name: Type check tests
+        run: bun check -p tests/tsconfig.json
+
+      - name: Run all tests including PostgreSQL
+        run: bun test --parallel
+
+      - name: Type check app and build for production
+        run: bun run build
