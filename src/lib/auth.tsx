@@ -62,12 +62,6 @@ export function AuthProvider({ children }: AuthProviderProps) {
         (previousUser.current && previousUser.current !== session?.user.id)
       ) {
         clearChartCache();
-        // Clear device history even if the worker has been unregistered or is updating.
-        try {
-          indexedDB.deleteDatabase("spendy-notification-history");
-        } catch {
-          // Storage being unavailable must not prevent sign-out.
-        }
       }
       previousUser.current = session?.user.id;
       setSession(session);

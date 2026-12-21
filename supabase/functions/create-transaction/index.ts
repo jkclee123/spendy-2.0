@@ -1,7 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2.120.0";
 import {
   getPushPublicKey,
-  handlePushTrial,
   notifyTransactionOutcome,
   type FailureReason,
   type SubmittedDetails,
@@ -55,7 +54,8 @@ function createServiceClient() {
 Deno.serve(async (req: Request) => {
   const path = new URL(req.url).pathname;
   if (/\/create-transaction\/push-test\/?$/.test(path)) {
-    return handlePushTrial(req, createServiceClient);
+    // Never process an old diagnostic request as a payment.
+    return Response.json({ error: "Not found" }, { status: 404 });
   }
   if (req.method === "GET" && path.endsWith("/create-transaction/push-config")) {
     const publicKey = getPushPublicKey();

@@ -109,33 +109,6 @@
           "microsoft": "Microsoft Push",
           "unknown": "Unknown push provider"
         }
-      },
-      "history": {
-        "view": "View notification history",
-        "title": "Notification history",
-        "permission": "Notification permission",
-        "granted": "Allowed",
-        "denied": "Denied",
-        "default": "Not requested",
-        "subscription": "Device subscription",
-        "active": "Active",
-        "inactive": "Inactive",
-        "unknown": "Unknown",
-        "description": "Alerts displayed directly by Apple devices won’t appear here. This device keeps the last 100 entries until you sign out. An accepted display request doesn’t confirm a banner appeared.",
-        "loading": "Loading history…",
-        "unavailable": "Couldn’t read notification history. Reopen Spendy and try again.",
-        "empty": "No notifications recorded on this device yet.",
-        "received": "Push received",
-        "invalid": "Invalid notification data",
-        "accepted": "Display request accepted",
-        "failed": "Display request failed",
-        "opened": "Notification opened",
-        "copy": "Copy logs",
-        "copied": "Diagnostic logs copied",
-        "copyFailed": "Couldn’t copy logs. Please try again.",
-        "clear": "Clear history",
-        "confirmClear": "Clear notification history on this device?",
-        "clearFailed": "Couldn’t clear history. Please try again."
       }
     },
     "apiToken": {

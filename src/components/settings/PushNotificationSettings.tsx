@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { usePagePreview } from "@/components/layout/PagePreviewContext";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/Button";
-import { NotificationHistory } from "./NotificationHistory";
 import { PushSubscriptionManager } from "./PushSubscriptionManager";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import {
@@ -21,7 +20,6 @@ export function PushNotificationSettings({ userId }: { userId: string }) {
   const [settings, setSettings] = useState<Awaited<ReturnType<typeof getPushSettings>>>();
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [showHistory, setShowHistory] = useState(false);
   const [showSubscriptions, setShowSubscriptions] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [denied, setDenied] = useState(() => supported && Notification.permission === "denied");
@@ -109,18 +107,12 @@ export function PushNotificationSettings({ userId }: { userId: string }) {
             {t(settings.enabled ? "disable" : "enable")}
           </Button>
         )}
-        {supported && (
-          <Button variant="outline" className="w-full" onClick={() => setShowHistory(true)}>
-            {t("history.view")}
-          </Button>
-        )}
         <Button variant="outline" className="w-full" onClick={() => setShowSubscriptions(true)}>
           {t("subscriptions.view")}
         </Button>
         {showSubscriptions && (
           <PushSubscriptionManager userId={userId} onClose={() => setShowSubscriptions(false)} />
         )}
-        {showHistory && <NotificationHistory onClose={() => setShowHistory(false)} />}
       </CardContent>
     </Card>
   );
