@@ -1,7 +1,9 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
+import { createHash } from "node:crypto";
 import path from "path";
+import vercel from "./vercel.json";
 
 export default defineConfig({
   plugins: [
@@ -47,6 +49,18 @@ export default defineConfig({
       },
       workbox: {
         importScripts: ["/push-notifications.js"],
+        // Workbox caches the CSP with the HTML, even when only the response headers change.
+        manifestTransforms: [
+          (manifest) => {
+            const page = manifest.find((entry) => entry.url === "index.html");
+            if (!page?.revision) throw new Error("Missing index.html precache revision");
+            page.revision = createHash("sha256")
+              .update(page.revision)
+              .update(JSON.stringify(vercel.headers))
+              .digest("hex");
+            return { manifest };
+          },
+        ],
         navigateFallbackDenylist: [/^\/shortcuts\//],
         runtimeCaching: [],
       },
