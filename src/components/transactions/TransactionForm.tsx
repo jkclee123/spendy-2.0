@@ -16,6 +16,7 @@ import {
   type TransactionDraft,
   type TransactionFields,
 } from "./TransactionDraftProvider";
+import { logError } from "@/lib/logError";
 
 function parseDatetimeLocal(value: string): number | null {
   if (!value) return null;
@@ -207,8 +208,7 @@ export function TransactionForm({
 
       onSuccess?.();
     } catch (error) {
-      // eslint-disable-next-line no-console
-      console.error(isEditMode ? "Failed to update:" : "Failed to create:", error);
+      logError(isEditMode ? "Failed to update:" : "Failed to create:", error);
       const errorMessage =
         error instanceof Error
           ? error.message

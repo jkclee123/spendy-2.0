@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { CheckCircle, Trash2 } from "lucide-react";
 import { useSwipeGesture } from "@/hooks/useSwipeGesture";
+import { logError } from "@/lib/logError";
 
 interface SwipeableCardProps {
   children: React.ReactNode;
@@ -39,7 +40,7 @@ export function SwipeableCard({
 
   function commit() {
     runSwipeAction().catch((error: unknown) => {
-      console.error("Failed to complete swipe action", error);
+      logError("Failed to complete swipe action", error);
     });
   }
 

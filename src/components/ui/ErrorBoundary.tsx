@@ -1,5 +1,6 @@
 import { Component, ErrorInfo, ReactNode } from "react";
 import { Button } from "./Button";
+import { logError } from "@/lib/logError";
 
 const CHUNK_RELOAD_KEY = "chunk-reload-attempted";
 
@@ -40,8 +41,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
-    // eslint-disable-next-line no-console
-    console.error("ErrorBoundary caught an error:", error, errorInfo);
+    logError("ErrorBoundary caught an error:", error, errorInfo);
 
     if (this.props.recoverChunkErrors !== false && isChunkLoadError(error)) {
       if (!sessionStorage.getItem(CHUNK_RELOAD_KEY)) {

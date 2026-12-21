@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "@/lib/auth";
+import { logError } from "@/lib/logError";
 
 export function LoginPage() {
   const [isLoading, setIsLoading] = useState(false);
@@ -27,8 +28,7 @@ export function LoginPage() {
     try {
       await signInWithGoogle();
     } catch (error) {
-      // eslint-disable-next-line no-console
-      console.error("Sign in error:", error);
+      logError("Sign in error:", error);
       setIsLoading(false);
     }
   };

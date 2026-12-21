@@ -14,6 +14,7 @@ import { supabase } from "@/lib/supabase";
 import { VALID_LANG_VALUES } from "@/hooks/useLanguage";
 import { readLangCache, writeLangCache } from "@/lib/langCache";
 import { ToastProvider } from "@/components/ui/Toast";
+import { logError } from "@/lib/logError";
 
 interface LanguageReadyContextValue {
   isLanguageReady: boolean;
@@ -85,7 +86,7 @@ export function LanguageProvider({ children }: LanguageProviderProps) {
       loadLanguage(userId, request.signal).catch((error: unknown) => {
         if (request.signal.aborted) return;
         setIsLanguageReady(true);
-        console.error("Failed to load language preference", error);
+        logError("Failed to load language preference", error);
       });
     }
 
@@ -162,7 +163,7 @@ export function LanguageProvider({ children }: LanguageProviderProps) {
 
     return () => {
       supabase.removeChannel(channel).catch((error: unknown) => {
-        console.error("Failed to remove the language subscription", error);
+        logError("Failed to remove the language subscription", error);
       });
     };
   }, [userId]);
@@ -176,7 +177,7 @@ export function LanguageProvider({ children }: LanguageProviderProps) {
   useEffect(() => {
     if (isLanguageReady && i18n.language !== lang) {
       i18n.changeLanguage(lang).catch((error: unknown) => {
-        console.error("Failed to change language", error);
+        logError("Failed to change language", error);
       });
     }
   }, [lang, i18n, isLanguageReady]);

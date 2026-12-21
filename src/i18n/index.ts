@@ -3,6 +3,7 @@ import { initReactI18next } from "react-i18next";
 import en from "../../messages/en.json";
 import zhHK from "../../messages/zh-HK.json";
 import { readLangCache } from "@/lib/langCache";
+import { logError } from "@/lib/logError";
 
 /**
  * Resolve the correct initial language synchronously from localStorage
@@ -49,7 +50,7 @@ i18n
     },
   })
   .catch((error: unknown) => {
-    console.error("Failed to initialize translations", error);
+    logError("Failed to initialize translations", error);
   });
 
 export default i18n;
