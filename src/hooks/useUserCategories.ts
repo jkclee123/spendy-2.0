@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { UserCategory } from "@/types";
 import * as categoryService from "@/lib/services/categories";
 import { readCatCache, writeCatCache } from "@/lib/catCache";
+import { usePagePreview } from "@/components/layout/PagePreviewContext";
 
 interface UseUserCategoriesResult {
   categories: UserCategory[];
@@ -11,6 +12,7 @@ interface UseUserCategoriesResult {
 }
 
 export function useUserCategories(userId: string | undefined): UseUserCategoriesResult {
+  const preview = usePagePreview();
   const [categories, setCategories] = useState<UserCategory[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -40,8 +42,8 @@ export function useUserCategories(userId: string | undefined): UseUserCategories
     } else {
       setIsLoading(true);
     }
-    refresh();
-  }, [userId, refresh]);
+    if (!preview) void refresh();
+  }, [userId, refresh, preview]);
 
   const activeCategories = useMemo(() => categories.filter((c) => c.is_active), [categories]);
 

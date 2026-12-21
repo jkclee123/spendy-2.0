@@ -5,6 +5,7 @@ import { useLanguage } from "@/hooks/useLanguage";
 import { useTranslation } from "react-i18next";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import * as aggregatesService from "@/lib/services/aggregates";
+import { usePagePreview } from "@/components/layout/PagePreviewContext";
 import { useUserCategories } from "@/hooks/useUserCategories";
 import { chartFilters } from "@/lib/chartFilters";
 import { useChartQuery, type InitialCharts } from "@/hooks/useChartData";
@@ -32,6 +33,7 @@ export function IncomeExpenseTrendChart({
 }: IncomeExpenseTrendChartProps) {
   const { lang } = useLanguage();
   const { t } = useTranslation("charts");
+  const preview = usePagePreview();
   const [searchParams, setSearchParams] = useSearchParams();
 
   const [isDarkMode, setIsDarkMode] = useState(
@@ -109,6 +111,7 @@ export function IncomeExpenseTrendChart({
   );
 
   useEffect(() => {
+    if (preview) return;
     const updates: Record<string, string | null> = {};
     if (
       currentPeriodReady &&
@@ -122,6 +125,7 @@ export function IncomeExpenseTrendChart({
     if (metricParam !== selectedMetric) updates.trendMetric = selectedMetric;
     if (Object.keys(updates).length) updateParams(updates);
   }, [
+    preview,
     searchParams,
     selectedYear,
     year2Param,

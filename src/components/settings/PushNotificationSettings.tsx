@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { usePagePreview } from "@/components/layout/PagePreviewContext";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/Button";
 import { NotificationHistory } from "./NotificationHistory";
@@ -12,6 +13,7 @@ import {
 } from "@/lib/pushNotifications";
 
 export function PushNotificationSettings({ userId }: { userId: string }) {
+  const preview = usePagePreview();
   const { t } = useTranslation("settings", { keyPrefix: "pushNotifications" });
   const needsInstallation =
     (navigator as Navigator & { standalone?: boolean }).standalone === false;
@@ -25,7 +27,7 @@ export function PushNotificationSettings({ userId }: { userId: string }) {
   const [denied, setDenied] = useState(() => supported && Notification.permission === "denied");
 
   useEffect(() => {
-    if (!supported) return;
+    if (!supported || preview) return;
     let active = true;
     void getPushSettings(userId).then(
       (result) => {
@@ -38,7 +40,7 @@ export function PushNotificationSettings({ userId }: { userId: string }) {
     return () => {
       active = false;
     };
-  }, [supported, userId, attempt]);
+  }, [supported, userId, attempt, preview]);
 
   async function toggle() {
     if (!settings) return;

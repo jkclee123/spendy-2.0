@@ -1,7 +1,16 @@
-import { useEffect, useEffectEvent, useRef, type MouseEvent, type PointerEvent } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  type MouseEvent,
+  type PointerEvent,
+} from "react";
 
 interface PageSwipeOptions {
   enabled: boolean;
+  resetKey?: string;
+  canStart?: () => boolean;
   onDrag: (dx: number) => void;
   onEnd: (direction: -1 | 0 | 1) => void;
 }
@@ -41,11 +50,12 @@ const EXCLUDED_TARGETS = [
   '[role="slider"]',
 ].join(", ");
 
-export function usePageSwipe({ enabled, onDrag, onEnd }: PageSwipeOptions) {
+export function usePageSwipe({ enabled, resetKey, canStart, onDrag, onEnd }: PageSwipeOptions) {
   const ref = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
   const suppressClickUntil = useRef(-Infinity);
   const isEnabled = useEffectEvent(() => enabled);
+  const allowStart = useEffectEvent(() => enabled && (canStart?.() ?? true));
   const drag = useEffectEvent(onDrag);
   const finish = useEffectEvent((direction: -1 | 0 | 1) => {
     const wasDragging = gesture.current?.horizontal;
@@ -66,7 +76,7 @@ export function usePageSwipe({ enabled, onDrag, onEnd }: PageSwipeOptions) {
         return;
       }
       suppressClickUntil.current = -Infinity;
-      if (!isEnabled() || !(event.target instanceof Element) || !surface?.contains(event.target)) {
+      if (!allowStart() || !(event.target instanceof Element) || !surface?.contains(event.target)) {
         return;
       }
       const target = event.target;
@@ -159,6 +169,10 @@ export function usePageSwipe({ enabled, onDrag, onEnd }: PageSwipeOptions) {
       gesture.current = null;
     };
   }, []);
+
+  useLayoutEffect(() => {
+    gesture.current = null;
+  }, [resetKey]);
 
   useEffect(() => {
     if (!enabled) finish(0);

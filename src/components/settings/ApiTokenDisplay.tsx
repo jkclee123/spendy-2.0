@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { usePagePreview } from "@/components/layout/PagePreviewContext";
 import { useTranslation } from "react-i18next";
 import { Check, Copy, RefreshCw } from "lucide-react";
 import { supabase } from "@/lib/supabase";
@@ -17,6 +18,7 @@ interface ApiTokenDisplayProps {
  * - Regenerate token with confirmation
  */
 export function ApiTokenDisplay({ userId }: ApiTokenDisplayProps) {
+  const preview = usePagePreview();
   const { t } = useTranslation("settings");
   const { t: tCommon } = useTranslation("common");
   const { showToast } = useToast();
@@ -28,7 +30,7 @@ export function ApiTokenDisplay({ userId }: ApiTokenDisplayProps) {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    if (!userId) return;
+    if (!userId || preview) return;
     const controller = new AbortController();
     supabase
       .from("users")
@@ -43,7 +45,7 @@ export function ApiTokenDisplay({ userId }: ApiTokenDisplayProps) {
         if (error) showToast(t("apiToken.loadError"), "error");
       });
     return () => controller.abort();
-  }, [userId, showToast, t]);
+  }, [userId, showToast, t, preview]);
 
   useEffect(() => {
     if (!copied) return;

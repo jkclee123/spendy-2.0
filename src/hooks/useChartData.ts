@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { usePagePreview } from "@/components/layout/PagePreviewContext";
 import { readChartCache, refreshChartCache } from "@/lib/chartCache";
 import { chartFilters, type ChartFilters } from "@/lib/chartFilters";
 import { getChartOverview, type ChartOverview } from "@/lib/services/aggregates";
 
 export function useChartQuery<T>(userId: string, key: string | null, load: () => Promise<T>) {
+  const preview = usePagePreview();
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<{
     userId: string;
@@ -13,7 +15,7 @@ export function useChartQuery<T>(userId: string, key: string | null, load: () =>
     error?: boolean;
   }>();
   useEffect(() => {
-    if (!key) return;
+    if (!key || preview) return;
     let active = true;
     refreshChartCache(userId, key, load).then(
       (data) => {
@@ -26,7 +28,7 @@ export function useChartQuery<T>(userId: string, key: string | null, load: () =>
     return () => {
       active = false;
     };
-  }, [userId, key, load, attempt]);
+  }, [userId, key, load, attempt, preview]);
   const current = result?.userId === userId && result.key === key ? result : undefined;
   return {
     data: current?.data ?? (key ? readChartCache<T>(userId, key) : undefined),
@@ -42,9 +44,12 @@ export type InitialCharts = ChartOverview & { filters: ChartFilters };
 
 export function useChartOverview(userId: string) {
   const [params] = useSearchParams();
-  // Only the first selection belongs to the overview. Later changes fetch just
-  // the affected card and leave its sibling mounted.
-  const [filters] = useState(() => chartFilters(params));
+  const preview = usePagePreview();
+  // Back can activate a preview with different search params. Capture the first
+  // active selection only. Later changes fetch just the affected card.
+  const [initial, setInitial] = useState(() => (preview ? undefined : chartFilters(params)));
+  const filters = initial ?? chartFilters(params);
+  if (!preview && !initial) setInitial(filters);
   const load = useCallback(
     async (): Promise<InitialCharts> => ({
       ...(await getChartOverview(userId, filters)),

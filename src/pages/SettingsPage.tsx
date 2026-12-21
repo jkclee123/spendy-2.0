@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/lib/auth";
+import { usePagePreview } from "@/components/layout/PagePreviewContext";
 import { useLanguage } from "@/hooks/useLanguage";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
@@ -13,6 +14,7 @@ import { LogOut } from "lucide-react";
 import { useToast } from "@/components/ui/Toast";
 
 export function SettingsPage() {
+  const preview = usePagePreview();
   const { t } = useTranslation("settings");
   const { user, signOut } = useAuth();
   const { userPreference, setUserPreference, isLoading } = useLanguage();
@@ -39,7 +41,7 @@ export function SettingsPage() {
         </CardHeader>
         <CardContent>
           <div className="flex items-center gap-4">
-            {user.user_metadata.avatar_url ? (
+            {!preview && user.user_metadata.avatar_url ? (
               <img
                 src={user.user_metadata.avatar_url}
                 alt={user.user_metadata.full_name || "User"}

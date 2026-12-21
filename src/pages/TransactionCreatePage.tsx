@@ -5,6 +5,7 @@ import { useAuth } from "@/lib/auth";
 import { Card, CardContent } from "@/components/ui/Card";
 import { TransactionForm } from "@/components/transactions/TransactionForm";
 import { useTransactionDraft } from "@/components/transactions/TransactionDraftProvider";
+import { usePagePreview } from "@/components/layout/PagePreviewContext";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { getTransactionsUrl } from "@/lib/transactionNavigation";
 
@@ -15,14 +16,15 @@ export function TransactionCreatePage() {
   const navigate = useNavigate();
   const { search } = useLocation();
   const transactionsUrl = getTransactionsUrl(search);
-  const isMounted = useRef(false);
+  const preview = usePagePreview();
+  const isActive = useRef(false);
 
   useLayoutEffect(() => {
-    isMounted.current = true;
+    isActive.current = !preview;
     return () => {
-      isMounted.current = false;
+      isActive.current = false;
     };
-  }, []);
+  }, [preview]);
 
   if (!user) return null;
 
@@ -35,7 +37,7 @@ export function TransactionCreatePage() {
             userId={user.id}
             draft={draft}
             onSuccess={() => {
-              if (isMounted.current) navigate(transactionsUrl);
+              if (isActive.current) navigate(transactionsUrl);
             }}
             onCancel={() => navigate(transactionsUrl)}
           />

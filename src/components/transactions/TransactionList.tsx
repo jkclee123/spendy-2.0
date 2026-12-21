@@ -1,3 +1,4 @@
+import { usePagePreview } from "@/components/layout/PagePreviewContext";
 import { clearChartCache } from "@/lib/chartCache";
 import { useEffect, useRef, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -135,6 +136,7 @@ export function TransactionList({
   startDate,
   endDate,
 }: TransactionListProps) {
+  const preview = usePagePreview();
   const loadMoreRef = useRef<HTMLDivElement>(null);
   const { showToast } = useToast();
   const { t } = useTranslation("transactions");
@@ -231,12 +233,17 @@ export function TransactionList({
   );
 
   useEffect(() => {
-    mounted.current = true;
     const cached = cacheable ? readCache(userId) : null;
     if (cached) {
       loaded.current = cached.data.slice(0, PAGE_SIZE);
       setTransactions(loaded.current);
     }
+    if (preview) {
+      if (cached) setPhase(null);
+      return;
+    }
+
+    mounted.current = true;
     void fetchTransactions(cached?.data.length ? "refresh" : "initial");
 
     let active = true;
@@ -315,7 +322,7 @@ export function TransactionList({
       window.removeEventListener("pageshow", onPageShow);
       window.removeEventListener("online", onOnline);
     };
-  }, [userId, cacheable, fetchTransactions]);
+  }, [userId, cacheable, fetchTransactions, preview]);
 
   // A retained list can miss changes made on another tab while realtime is offline.
   const wasInactive = useRef(false);
@@ -359,7 +366,7 @@ export function TransactionList({
 
   useEffect(() => {
     const element = loadMoreRef.current;
-    if (!element || !hasMore || phase || failed) return;
+    if (!element || !hasMore || phase || failed || inactive || preview) return;
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) void fetchTransactions("append");
@@ -368,7 +375,7 @@ export function TransactionList({
     );
     observer.observe(element);
     return () => observer.disconnect();
-  }, [hasMore, phase, failed, fetchTransactions]);
+  }, [hasMore, phase, failed, fetchTransactions, inactive, preview]);
 
   const groupedTransactions = useMemo(() => {
     return groupTransactionsByDate(transactions.filter(({ id }) => deletions[id] !== "hidden"));

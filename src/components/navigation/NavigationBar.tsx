@@ -1,3 +1,4 @@
+import { memo, type Ref } from "react";
 import { preloadCharts } from "@/lib/loadCharts";
 import { useLocation } from "react-router-dom";
 import { Wallet, PieChart, PlusCircle, LayoutGrid, Settings, type LucideIcon } from "lucide-react";
@@ -85,15 +86,13 @@ function NavLink({
 interface NavigationBarProps {
   isLanguageReady?: boolean;
   mobileTransactionsSearch?: string;
-  swipeProgress?: number;
-  swipeSettling?: boolean;
+  indicatorRef?: Ref<HTMLDivElement>;
 }
 
-export function NavigationBar({
+export const NavigationBar = memo(function NavigationBar({
   isLanguageReady = true,
   mobileTransactionsSearch = "",
-  swipeProgress,
-  swipeSettling,
+  indicatorRef,
 }: NavigationBarProps) {
   const { pathname, search } = useLocation();
   const { t } = useTranslation("nav");
@@ -133,8 +132,9 @@ export function NavigationBar({
             {activeIndex !== -1 && (
               <div
                 aria-hidden="true"
-                className={`pointer-events-none absolute left-0 top-1 flex w-1/5 justify-center ${swipeProgress === undefined || swipeSettling ? "motion-safe:transition-transform motion-safe:duration-[220ms] motion-safe:ease-out" : ""}`}
-                style={{ transform: `translateX(${(activeIndex + (swipeProgress ?? 0)) * 100}%)` }}
+                ref={indicatorRef}
+                className="pointer-events-none absolute left-0 top-1 flex w-1/5 justify-center motion-safe:transition-transform motion-safe:duration-[220ms] motion-safe:ease-out"
+                style={{ transform: `translateX(var(--swipe-highlight, ${activeIndex * 100}%))` }}
               >
                 <div className="h-[3.625rem] w-[calc(100%-0.25rem)] max-w-[5.5rem] rounded-2xl bg-gray-300 dark:bg-gray-800" />
               </div>
@@ -170,4 +170,4 @@ export function NavigationBar({
       </nav>
     </>
   );
-}
+});
