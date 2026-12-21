@@ -1,1 +1,3 @@
-bunx lint-staged
+# Check the index first so clean, partially staged files need no rewrite.
+bun fmt --staged --check || bun fmt --staged
+bun lint --staged

@@ -25,7 +25,7 @@ vi.mock("@/lib/services/aggregates", () => ({
   getChartOverview: mocks.overview,
 }));
 const i18n = createInstance();
-await i18n.init({ lng: "en", resources: { en: messages }, initImmediate: false });
+await i18n.init({ lng: "en", resources: { en: messages }, initAsync: false });
 function Location() {
   return <output data-testid="location">{useLocation().search}</output>;
 }

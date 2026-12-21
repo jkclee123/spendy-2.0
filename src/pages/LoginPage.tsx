@@ -18,7 +18,7 @@ export function LoginPage() {
   // Redirect if already authenticated
   useEffect(() => {
     if (!authLoading && user) {
-      navigate("/transactions", { replace: true });
+      void navigate("/transactions", { replace: true });
     }
   }, [user, authLoading, navigate]);
 
@@ -60,7 +60,7 @@ export function LoginPage() {
         {/* Login Card */}
         <div className="flex justify-center">
           <button
-            onClick={handleGoogleSignIn}
+            onClick={() => void handleGoogleSignIn()}
             disabled={isLoading}
             className="flex items-center justify-center gap-3 rounded-xl border border-gray-400 dark:border-gray-500 hover:border-black dark:hover:border-gray-400 bg-white dark:bg-gray-900 px-4 py-3 text-gray-700 dark:text-gray-200 shadow-sm transition-all hover:bg-gray-50 dark:hover:bg-gray-800 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-20"
           >

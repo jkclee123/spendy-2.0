@@ -103,7 +103,7 @@ export function ApiTokenDisplay({ userId }: ApiTokenDisplayProps) {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={handleCopyToken}
+                onClick={() => void handleCopyToken()}
                 disabled={!apiToken || apiToken.length <= VISIBLE_CHARS}
                 aria-label={t("apiToken.copyToken")}
               >
@@ -149,7 +149,11 @@ export function ApiTokenDisplay({ userId }: ApiTokenDisplayProps) {
             >
               {tCommon("cancel")}
             </Button>
-            <Button variant="danger" onClick={handleRegenerate} isLoading={isRegenerating}>
+            <Button
+              variant="danger"
+              onClick={() => void handleRegenerate()}
+              isLoading={isRegenerating}
+            >
               {t("apiToken.regenerateToken")}
             </Button>
           </div>

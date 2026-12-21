@@ -4,11 +4,11 @@ Auto-generated from all feature plans. Last updated: 2026-03-04
 
 ## Active Technologies
 
-- TypeScript 5.9+, React 19, Vite
+- Strict TypeScript, React 19, Vite
 - Supabase (PostgreSQL, Auth, Edge Functions, Storage)
 - React Router v7, i18next, Tailwind CSS
 - Recharts, Lucide React, date-fns
-- Vitest (unit), Playwright (E2E)
+- Bun 1.5.0 (unit and integration), Playwright (E2E)
 
 ## Project Structure
 
@@ -22,17 +22,23 @@ specs/            # Feature specifications
 ## Commands
 
 ```bash
-bun dev           # Start Vite dev server
-bun build         # Production build
-bun test          # Run Vitest
-bun test:e2e      # Run Playwright
+bun run dev                     # Start Vite
+bun run build                   # Full type check and production build
+bun run preview                 # Preview the production build
+bun fmt --check                 # Check formatting
+bun lint                        # Includes type-aware promise checks
+bun check -i                    # Incremental type check
+bun check -p tests/tsconfig.json
+bun test --parallel             # Isolated unit and integration tests
+bun test --parallel --changed   # Only affected tests
+bun run test:e2e                # Playwright
 ```
 
 ## Code Style
 
 - TypeScript strict mode
 - Tailwind CSS for styling
-- ESLint + Prettier
+- Bun lint and format rules in `bunfig.toml`
 - Husky pre-commit hooks
 
 ## Recent Changes

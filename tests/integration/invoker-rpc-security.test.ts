@@ -2,7 +2,8 @@ import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, it } from "vitest";
+import { expect } from "vitest";
+import { postgresTest as it } from "./postgres";
 
 it("enforces RLS, rate limits and transaction summary integrity in PostgreSQL", async () => {
   const dir = mkdtempSync(join(tmpdir(), "spendy-security-pg-"));

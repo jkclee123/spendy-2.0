@@ -37,9 +37,9 @@ export function TransactionCreatePage() {
             userId={user.id}
             draft={draft}
             onSuccess={() => {
-              if (isActive.current) navigate(transactionsUrl);
+              if (isActive.current) void navigate(transactionsUrl);
             }}
-            onCancel={() => navigate(transactionsUrl)}
+            onCancel={() => void navigate(transactionsUrl)}
           />
         </CardContent>
       </Card>

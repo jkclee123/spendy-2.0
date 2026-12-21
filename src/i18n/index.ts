@@ -33,18 +33,23 @@ function resolveInitialLanguage(): string | undefined {
 
 const initialLng = resolveInitialLanguage();
 
-i18n.use(initReactI18next).init({
-  ...(initialLng ? { lng: initialLng } : {}),
-  resources: {
-    en: en,
-    "zh-HK": zhHK,
-  },
-  fallbackLng: "en",
-  ns: ["common", "charts", "settings", "categories", "transactions", "nav"],
-  defaultNS: "common",
-  interpolation: {
-    escapeValue: false,
-  },
-});
+i18n
+  .use(initReactI18next)
+  .init({
+    ...(initialLng ? { lng: initialLng } : {}),
+    resources: {
+      en: en,
+      "zh-HK": zhHK,
+    },
+    fallbackLng: "en",
+    ns: ["common", "charts", "settings", "categories", "transactions", "nav"],
+    defaultNS: "common",
+    interpolation: {
+      escapeValue: false,
+    },
+  })
+  .catch((error: unknown) => {
+    console.error("Failed to initialize translations", error);
+  });
 
 export default i18n;

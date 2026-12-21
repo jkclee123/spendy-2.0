@@ -21,10 +21,7 @@
       "purpose": "any maskable"
     }
   ],
-  "categories": [
-    "finance",
-    "utilities"
-  ],
+  "categories": ["finance", "utilities"],
   "screenshots": [],
   "shortcuts": [
     {

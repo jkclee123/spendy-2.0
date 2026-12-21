@@ -18,7 +18,7 @@ A modern, multilingual transaction tracking application built with React 19, Vit
 ## Tech Stack
 
 - **Framework**: [React 19](https://react.dev/) + [Vite](https://vitejs.dev/)
-- **Language**: [TypeScript 5.9+](https://www.typescriptlang.org/) (Strict mode)
+- **Language**: [TypeScript](https://www.typescriptlang.org/) (Strict mode)
 - **Backend**: [Supabase](https://supabase.com/) (PostgreSQL, Auth, Edge Functions, Storage)
 - **Authentication**: Supabase Auth with Google OAuth
 - **Routing**: [React Router v7](https://reactrouter.com/)
@@ -26,14 +26,14 @@ A modern, multilingual transaction tracking application built with React 19, Vit
 - **Charts**: [Recharts](https://recharts.org/)
 - **Icons**: [Lucide React](https://lucide.dev/)
 - **i18n**: [i18next](https://www.i18next.com/) + react-i18next
-- **Testing**: [Vitest](https://vitest.dev/) (unit), [Playwright](https://playwright.dev/) (e2e)
+- **Testing**: [Bun](https://bun.com/docs/test) (unit and integration), [Playwright](https://playwright.dev/) (e2e)
 - **PWA**: [vite-plugin-pwa](https://vite-pwa-org.netlify.app/)
 
 ## Quick Start
 
 ### Prerequisites
 
-- [Bun](https://bun.sh/)
+- [Bun 1.5.0](https://bun.com/blog/bun-v1.5), pinned in `.bun-version` and `package.json`
 - [Supabase](https://supabase.com/) project
 - [Supabase CLI](https://supabase.com/docs/guides/cli)
 - Google OAuth credentials (via Supabase Auth dashboard)
@@ -45,7 +45,7 @@ A modern, multilingual transaction tracking application built with React 19, Vit
    ```bash
    git clone <repository-url>
    cd spendy
-   bun install
+   bun install --frozen-lockfile
    ```
 
 2. **Configure environment variables**:
@@ -70,23 +70,38 @@ A modern, multilingual transaction tracking application built with React 19, Vit
 4. **Start the development server**:
 
    ```bash
-   bun dev
+   bun run dev
    ```
 
 Visit `http://localhost:5173` to see the application.
 
 ## Development
 
-### Available Scripts
+### Commands
 
 ```bash
-bun dev          # Start Vite development server
-bun build        # Production build
-bun preview      # Preview production build
-bun lint         # Run ESLint + TypeScript checks
-bun test         # Run Vitest unit tests
-bun test:e2e     # Run Playwright e2e tests
+bun run dev                         # Start Vite
+bun run build                       # Run bun check and build with Vite
+bun run preview                     # Preview the production build
+bun fmt                             # Format files, or add --check to verify
+bun lint                            # Includes type-aware promise checks
+bun check -i                        # Incremental app type check
+bun check                           # Full app type check
+bun check -p tests/tsconfig.json    # Type check the test suite
+bun test --parallel                 # Run each test file in isolation
+bun test --isolate                  # Run serially with file isolation
+bun test --parallel --changed       # Run affected tests
+bun test --parallel --coverage      # Measure coverage
+bun test --isolate --randomize      # Check order dependence
+bun test --parallel --react-compiler # Opt-in compatibility check
+bun run test:e2e                    # Run Playwright
 ```
+
+Bun runs the existing `vitest` imports and jsdom annotations directly. Append a test file path to run one file. The React Compiler flag affects tests only.
+
+Three integration tests start temporary PostgreSQL clusters and never connect to Supabase. Local runs skip them if `initdb`, `pg_ctl`, or `psql` is missing from `PATH`. No running database service is required. CI requires all three tools and runs the full suite.
+
+The weekly update waits three days after a package release. It verifies a frozen install, formatting, type-aware lint, full type checks, coverage, the high-severity audit, and the production build before pushing.
 
 ### Project Structure
 
@@ -117,9 +132,8 @@ bun test:e2e     # Run Playwright e2e tests
 ### Code Style
 
 - **TypeScript**: Strict mode enabled
-- **ESLint**: TypeScript-aware rules
-- **Prettier**: 2-space indentation, double quotes, trailing commas
-- **Husky**: Pre-commit hooks run lint-staged automatically
+- Bun uses the rules in `bunfig.toml`, including two-space indentation, double quotes, and ES5 trailing commas.
+- Husky checks the staged snapshot and formats fully staged files when needed. If a partially staged file needs formatting, format it and stage the intended hunks again.
 
 ### Database Schema
 

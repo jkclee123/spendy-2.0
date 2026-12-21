@@ -5,10 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "bun check && vite build",
     "preview": "vite preview",
-    "lint": "eslint . && tsc --noEmit",
-    "test": "vitest",
     "test:e2e": "playwright test",
     "prepare": "husky"
   },
@@ -28,33 +26,18 @@
   "devDependencies": {
     "@playwright/test": "^1.66.0",
     "@testing-library/react": "^16.3.3",
+    "@types/bun": "1.5.0",
     "@types/node": "^25.9.13",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "@typescript-eslint/eslint-plugin": "^8.76.0",
-    "@typescript-eslint/parser": "^8.76.0",
-    "@eslint/js": "^10.0.1",
+    "@types/web-push": "3.6.4",
     "@vitejs/plugin-react": "^6.3.1",
-    "@vitest/ui": "^4.1.12",
-    "eslint": "^10.17.0",
-    "eslint-plugin-react-hooks": "^7.1.1",
-    "eslint-plugin-react-refresh": "^0.5.8",
-    "globals": "^17.15.0",
     "husky": "^9.1.7",
     "jsdom": "^29.1.1",
-    "lint-staged": "^17.7.0",
     "postcss": "^8.5.35",
-    "prettier": "^3.10.3",
     "tailwindcss": "^3.4.19",
-    "typescript": "^6.0.3",
     "vite": "^8.4.3",
-    "vite-plugin-pwa": "^1.3.0",
-    "vitest": "^4.1.12"
+    "vite-plugin-pwa": "^1.3.0"
   },
-  "lint-staged": {
-    "**/*.{js,ts,tsx}": [
-      "eslint --fix",
-      "prettier --write"
-    ]
-  }
+  "packageManager": "bun@1.5.0"
 }

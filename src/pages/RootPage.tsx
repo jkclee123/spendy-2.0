@@ -9,7 +9,7 @@ export function RootPage() {
 
   useEffect(() => {
     if (!isLoading) {
-      navigate(user ? "/transactions" : { pathname: "/login", hash }, { replace: true });
+      void navigate(user ? "/transactions" : { pathname: "/login", hash }, { replace: true });
     }
   }, [user, isLoading, navigate, hash]);
 

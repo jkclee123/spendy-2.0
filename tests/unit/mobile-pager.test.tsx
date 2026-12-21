@@ -97,14 +97,14 @@ function renderApp(path: string, { desktop = false, reducedMotion = false } = {}
     ...result,
     onRender,
     pending,
-    flushIdle() {
+    flushIdle: () => {
       const callbacks = Array.from(idle.values());
       idle.clear();
       act(() =>
         callbacks.forEach((callback) => callback({ didTimeout: false, timeRemaining: () => 50 }))
       );
     },
-    flushFrame() {
+    flushFrame: () => {
       const callbacks = Array.from(pending.values());
       pending.clear();
       act(() => callbacks.forEach((callback) => callback(performance.now())));

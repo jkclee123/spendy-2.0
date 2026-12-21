@@ -50,7 +50,7 @@ vi.mock("@/components/ui/SwipeableCard", async (importOriginal) => {
 });
 
 const i18n = createInstance();
-await i18n.init({ lng: "en", resources: { en: messages }, initImmediate: false });
+await i18n.init({ lng: "en", resources: { en: messages }, initAsync: false });
 
 const food: UserCategory = {
   id: "food",
@@ -136,7 +136,7 @@ describe("CategoriesPage income category regressions", () => {
     fireEvent.click(screen.getByRole("button", { name: /Food/ }));
     expect(screen.getByRole("dialog", { name: "Edit Category" })).toBeTruthy();
     expect(mocks.activateCategory).not.toHaveBeenCalled();
-    await props.onSwipeAction();
+    await props.onSwipeAction!();
     expect(mocks.activateCategory).toHaveBeenCalledWith("old-salary", "user");
   });
 

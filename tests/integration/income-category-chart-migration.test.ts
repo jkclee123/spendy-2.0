@@ -2,7 +2,8 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, it } from "vitest";
+import { expect } from "vitest";
+import { postgresTest as it } from "./postgres";
 
 // Local disposable PostgreSQL cluster only; never connects to an app database.
 it("groups income aggregates by category with inclusive ranges and guarded access", () => {

@@ -61,8 +61,8 @@ export function TransactionUpdatePage() {
           <TransactionForm
             userId={user.id}
             initialData={transaction}
-            onSuccess={() => navigate(transactionsUrl)}
-            onCancel={() => navigate(transactionsUrl)}
+            onSuccess={() => void navigate(transactionsUrl)}
+            onCancel={() => void navigate(transactionsUrl)}
           />
         </CardContent>
       </Card>

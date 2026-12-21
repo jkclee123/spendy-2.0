@@ -152,7 +152,7 @@ export function ProtectedRoute({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!isLoading && !user) {
-      navigate("/login", { replace: true, state: { from: location } });
+      void navigate("/login", { replace: true, state: { from: location } });
     }
   }, [user, isLoading, navigate, location]);
 

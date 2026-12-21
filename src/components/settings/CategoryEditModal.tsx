@@ -93,7 +93,7 @@ export function CategoryEditModal({
       title={isEditMode ? t("editCategory") : t("createCategory")}
       size="md"
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4">
         {!isEditMode && (
           <div
             className="flex rounded-full bg-gray-200 dark:bg-gray-700 p-1"

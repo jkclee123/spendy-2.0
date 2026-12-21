@@ -45,7 +45,7 @@ export function TransactionsPage() {
 
   const handleTransactionClick = useCallback(
     (transaction: Transaction) => {
-      navigate(getTransactionUpdateUrl(transaction.id, search));
+      void navigate(getTransactionUpdateUrl(transaction.id, search));
     },
     [navigate, search]
   );
@@ -65,13 +65,15 @@ export function TransactionsPage() {
       if (filterDate(filterState.toDate) !== undefined) params.set("toDate", filterState.toDate);
 
       const query = params.toString();
-      if (query !== search.slice(1)) navigate(query ? `/transactions?${query}` : "/transactions");
+      if (query !== search.slice(1)) {
+        void navigate(query ? `/transactions?${query}` : "/transactions");
+      }
     },
     [navigate, search]
   );
 
   const handleClearFilters = useCallback(() => {
-    navigate("/transactions");
+    void navigate("/transactions");
   }, [navigate]);
 
   const hasActiveFilters = Object.values(appliedFilters).some((v) => v !== undefined);

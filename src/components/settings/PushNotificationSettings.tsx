@@ -102,7 +102,7 @@ export function PushNotificationSettings({ userId }: { userId: string }) {
             variant="outline"
             className="w-full"
             disabled={pending || (!settings.enabled && (denied || !settings.applicationServerKey))}
-            onClick={toggle}
+            onClick={() => void toggle()}
           >
             {t(settings.enabled ? "disable" : "enable")}
           </Button>

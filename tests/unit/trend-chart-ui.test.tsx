@@ -127,22 +127,22 @@ afterEach(cleanup);
 it("pins clicked month details after hover ends and unpins on a second click", async () => {
   await renderChart();
   fireEvent.click(screen.getByRole("button", { name: "Inspect month" }));
-  act(() => mocks.chart.mock.lastCall![0].onClick({ activeTooltipIndex: 0 }));
+  await act(() => mocks.chart.mock.lastCall![0].onClick({ activeTooltipIndex: 0 }));
   fireEvent.click(screen.getByRole("button", { name: "Inspect month" }));
   expect(screen.getByTestId("trend-details").textContent).toContain("Jan 2026");
   expect(screen.getByTestId("trend-details").textContent).toContain("expense: $150.00");
-  act(() => mocks.chart.mock.lastCall![0].onClick({ activeTooltipIndex: 0 }));
+  await act(() => mocks.chart.mock.lastCall![0].onClick({ activeTooltipIndex: 0 }));
   expect(screen.getByTestId("trend-details").textContent).toContain("Oct 2026");
 });
 
 it("clears a clicked month when hovering another month and does not restore it after hover", async () => {
   await renderChart();
-  act(() => mocks.chart.mock.lastCall![0].onClick({ activeTooltipIndex: 6 }));
+  await act(() => mocks.chart.mock.lastCall![0].onClick({ activeTooltipIndex: 6 }));
   expect(screen.getByTestId("trend-details").textContent).toContain("Jul 2026");
-  act(() => mocks.chart.mock.lastCall![0].onMouseMove({ activeTooltipIndex: 6 }));
+  await act(() => mocks.chart.mock.lastCall![0].onMouseMove({ activeTooltipIndex: 6 }));
   expect(screen.getByTestId("trend-details").textContent).toContain("Jul 2026");
   fireEvent.click(screen.getByRole("button", { name: "Inspect month" }));
-  act(() => mocks.chart.mock.lastCall![0].onMouseMove({ activeTooltipIndex: 0 }));
+  await act(() => mocks.chart.mock.lastCall![0].onMouseMove({ activeTooltipIndex: 0 }));
   expect(screen.getByTestId("trend-details").textContent).toContain("Jan 2026");
   expect(screen.getByTestId("trend-details").textContent).not.toContain("Jul 2026");
   fireEvent.click(screen.getByRole("button", { name: "Inspect month" }));
@@ -151,14 +151,14 @@ it("clears a clicked month when hovering another month and does not restore it a
 
 it("updates month details while dragging on touch devices without another click", async () => {
   await renderChart("?trendYear=2026&trendMetric=income");
-  act(() => mocks.chart.mock.lastCall![0].onClick({ activeTooltipIndex: 6 }));
+  await act(() => mocks.chart.mock.lastCall![0].onClick({ activeTooltipIndex: 6 }));
   expect(screen.getByTestId("trend-details").textContent).toContain("Jul 2026");
-  act(() => mocks.chart.mock.lastCall![0].onTouchMove({ activeTooltipIndex: 7 }));
+  await act(() => mocks.chart.mock.lastCall![0].onTouchMove({ activeTooltipIndex: 7 }));
   expect(screen.getByTestId("trend-details").textContent).toContain("Aug 2026");
-  act(() => mocks.chart.mock.lastCall![0].onTouchMove({ activeTooltipIndex: 9 }));
+  await act(() => mocks.chart.mock.lastCall![0].onTouchMove({ activeTooltipIndex: 9 }));
   expect(screen.getByTestId("trend-details").textContent).toContain("Oct 2026");
   expect(screen.getByTestId("trend-details").textContent).toContain("income: $200.00");
-  act(() => mocks.chart.mock.lastCall![0].onTouchMove({ activeTooltipIndex: null }));
+  await act(() => mocks.chart.mock.lastCall![0].onTouchMove({ activeTooltipIndex: null }));
   expect(screen.getByTestId("trend-details").textContent).toContain("Oct 2026");
 });
 
@@ -446,7 +446,7 @@ it("scales only visible series and excludes hidden negative net values", async (
 
 it("keeps the plot and summary mounted during refresh and preserves the inspected month", async () => {
   await renderChart("?trendYear=2026&trendMetric=expense");
-  act(() => mocks.chart.mock.lastCall![0].onClick({ activeTooltipIndex: 9 }));
+  await act(() => mocks.chart.mock.lastCall![0].onClick({ activeTooltipIndex: 9 }));
   const plot = screen.getByTestId("trend-plot");
   const summary = screen.getByTestId("trend-summary");
   expect(summary.className).toContain("order-last");
@@ -472,7 +472,7 @@ it("keeps the plot and summary mounted during refresh and preserves the inspecte
 
 it("preserves the inspected month across metric changes", async () => {
   await renderChart("?trendYear=2026&trendMetric=expense");
-  act(() => mocks.chart.mock.lastCall![0].onClick({ activeTooltipIndex: 9 }));
+  await act(() => mocks.chart.mock.lastCall![0].onClick({ activeTooltipIndex: 9 }));
   fireEvent.change(screen.getByRole("combobox", { name: "metric" }), {
     target: { value: "income" },
   });

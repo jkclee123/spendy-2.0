@@ -37,7 +37,13 @@ export function SwipeableCard({
   });
   const Icon = actionColor === "blue" || actionColor === "green" ? CheckCircle : Trash2;
 
-  async function commit() {
+  function commit() {
+    runSwipeAction().catch((error: unknown) => {
+      console.error("Failed to complete swipe action", error);
+    });
+  }
+
+  async function runSwipeAction() {
     if (pending || disabled || !onSwipeAction) return;
     setOpen(false);
     setPending(true);

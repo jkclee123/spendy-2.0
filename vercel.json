@@ -14,12 +14,8 @@
     },
     {
       "source": "/shortcuts/(.*)\\.shortcut",
-      "headers": [
-        { "key": "Content-Type", "value": "application/x-apple-shortcut" }
-      ]
+      "headers": [{ "key": "Content-Type", "value": "application/x-apple-shortcut" }]
     }
   ],
-  "rewrites": [
-    { "source": "/((?!shortcuts/).*)", "destination": "/index.html" }
-  ]
+  "rewrites": [{ "source": "/((?!shortcuts/).*)", "destination": "/index.html" }]
 }

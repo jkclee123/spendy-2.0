@@ -2,7 +2,8 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { expect, it } from "vitest";
+import { expect } from "vitest";
+import { postgresTest as it } from "./postgres";
 
 // Requires local PostgreSQL binaries. Uses an isolated cluster, never an app DB.
 it("enforces income category integrity, history, aggregates, guards and grants", () => {

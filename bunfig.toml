@@ -1,0 +1,48 @@
+[test]
+root = "./tests"
+preload = ["./tests/setup.ts"]
+environment = "node"
+globals = "vitest"
+
+[fmt]
+printWidth = 100
+tabWidth = 2
+semi = true
+singleQuote = false
+trailingComma = "es5"
+bracketSpacing = true
+arrowParens = "always"
+endOfLine = "lf"
+ignorePatterns = ["dist/", "build/", ".next/", "coverage/", "public/sw.js", "public/workbox-*.js"]
+
+[lint]
+ignorePatterns = [
+  "dist/",
+  "build/",
+  "out/",
+  ".next/",
+  "convex/_generated/",
+  "coverage/",
+  "playwright-report/",
+  "test-results/",
+  "**/*.min.js",
+  "public/sw.js",
+  "public/workbox-*.js",
+]
+
+[lint.rules]
+"prefer-const" = "error"
+"no-console" = "warn"
+"@typescript-eslint/no-unused-vars" = "error"
+"@typescript-eslint/no-explicit-any" = "error"
+"@typescript-eslint/no-require-imports" = "error"
+# Bun hoists and resolves vi.mock calls before importing the module under test.
+"@typescript-eslint/no-floating-promises" = [
+  "error",
+  { allowForKnownSafeCalls = [{ from = "package", package = "bun-types", name = "mock" }] },
+]
+"@typescript-eslint/unbound-method" = "error"
+"@typescript-eslint/await-thenable" = "error"
+"@typescript-eslint/no-misused-promises" = ["error", { checksVoidReturn = true }]
+"react-hooks/rules-of-hooks" = "error"
+"react-hooks/exhaustive-deps" = "error"

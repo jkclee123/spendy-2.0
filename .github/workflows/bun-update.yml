@@ -13,20 +13,34 @@ permissions:
 
 jobs:
   bun-update:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Expose the runner's PostgreSQL binaries for temporary test clusters
+        run: |
+          bin=/usr/lib/postgresql/16/bin
+          for tool in initdb pg_ctl psql; do test -x "$bin/$tool"; done
+          echo "$bin" >> "$GITHUB_PATH"
 
       - name: Update dependencies
-        run: bun update
+        run: bun update --minimum-release-age=259200 # Three days
 
-      - name: Verify build still passes
+      - name: Verify dependency updates
         run: |
           bun install --frozen-lockfile
+          bun fmt --check
+          bun lint --type-aware --quiet
+          bun check
+          bun check -p tests/tsconfig.json
+          bun test --parallel --coverage
+          bun audit --audit-level=high
           bun run build
 
       - name: Commit and push

@@ -76,20 +76,28 @@ export function LanguageProvider({ children }: LanguageProviderProps) {
 
   useEffect(() => {
     let controller: AbortController | undefined;
-    async function syncLanguage() {
+    function syncLanguage() {
       if (!userId) return;
       controller?.abort();
       const request = new AbortController();
       controller = request;
 
+      loadLanguage(userId, request.signal).catch((error: unknown) => {
+        if (request.signal.aborted) return;
+        setIsLanguageReady(true);
+        console.error("Failed to load language preference", error);
+      });
+    }
+
+    async function loadLanguage(userId: string, signal: AbortSignal) {
       // Fetch user's language preference and existence in a single query
       const { data, error } = await supabase
         .from("users")
         .select("id, lang")
         .eq("id", userId)
-        .abortSignal(AbortSignal.any([request.signal, AbortSignal.timeout(8000)]))
+        .abortSignal(AbortSignal.any([signal, AbortSignal.timeout(8000)]))
         .maybeSingle();
-      if (request.signal.aborted) return;
+      if (signal.aborted) return;
       setIsLanguageReady(true);
       if (error) return; // Keep cached state on transport/API failure.
       setUserExists(data !== null);
@@ -105,7 +113,7 @@ export function LanguageProvider({ children }: LanguageProviderProps) {
       writeLangCache(userId, validated);
     }
 
-    void syncLanguage();
+    syncLanguage();
     window.addEventListener("online", syncLanguage);
     return () => {
       controller?.abort();
@@ -153,7 +161,9 @@ export function LanguageProvider({ children }: LanguageProviderProps) {
       .subscribe();
 
     return () => {
-      supabase.removeChannel(channel);
+      supabase.removeChannel(channel).catch((error: unknown) => {
+        console.error("Failed to remove the language subscription", error);
+      });
     };
   }, [userId]);
 
@@ -165,7 +175,9 @@ export function LanguageProvider({ children }: LanguageProviderProps) {
   // Sync i18next when lang changes (e.g. after setUserPreference)
   useEffect(() => {
     if (isLanguageReady && i18n.language !== lang) {
-      i18n.changeLanguage(lang);
+      i18n.changeLanguage(lang).catch((error: unknown) => {
+        console.error("Failed to change language", error);
+      });
     }
   }, [lang, i18n, isLanguageReady]);
 

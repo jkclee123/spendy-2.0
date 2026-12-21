@@ -2,10 +2,11 @@
 
 React PWA built with Vite, React Router, Tailwind CSS, and Supabase.
 
-- Use strict TypeScript without explicit `any`. Follow Prettier and ESLint. `@/` maps to `src/`.
+- Use strict TypeScript without explicit `any`. Use Bun 1.5.0 for formatting, linting, type checks, and tests. `@/` maps to `src/`.
 - Keep i18next translations in `messages/en.json` and `messages/zh-HK.json` in sync.
 - Use `bun run dev` for development and `bun run build` for production builds.
-- Run `bun run lint` for lint and type checks. Use `bun run test --run` for Vitest or append a test file path.
+- Run `bun fmt --check`, `bun lint`, and `bun check -i` locally. Use `bun check` and `bun check -p tests/tsconfig.json` for full type checks.
+- Use `bun test --parallel` for isolated tests or `bun test --isolate <path>` for a specific file. Three PostgreSQL tests require local binaries and are mandatory in CI.
 - The orchestrator always commits and pushes verified changes to `origin/main`.
 
 ## Production Supabase
