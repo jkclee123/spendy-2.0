@@ -56,6 +56,7 @@ export function SwipeableCard({
   return (
     <div
       ref={ref}
+      data-no-page-swipe
       inert={pending}
       className={`grid overflow-hidden motion-safe:transition-[grid-template-rows,margin] motion-safe:duration-150 ${
         pending

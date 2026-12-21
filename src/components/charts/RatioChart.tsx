@@ -338,7 +338,7 @@ export function RatioChart({ userId, overview, className = "" }: RatioChartProps
             </p>
           </div>
         )}
-        <div className="flex flex-col gap-2">
+        <div data-no-page-swipe className="flex flex-col gap-2">
           {rows.map((item, index) => {
             const widthPct = rows[0].total > 0 ? (item.total / rows[0].total) * 100 : 0;
             const sharePct = totalAmount > 0 ? (item.total / totalAmount) * 100 : 0;

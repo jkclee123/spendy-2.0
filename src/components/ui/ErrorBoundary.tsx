@@ -17,6 +17,7 @@ interface ErrorBoundaryProps {
   children: ReactNode;
   fallback?: ReactNode;
   onReset?: () => void;
+  recoverChunkErrors?: boolean;
 }
 
 interface ErrorBoundaryState {
@@ -42,7 +43,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     // eslint-disable-next-line no-console
     console.error("ErrorBoundary caught an error:", error, errorInfo);
 
-    if (isChunkLoadError(error)) {
+    if (this.props.recoverChunkErrors !== false && isChunkLoadError(error)) {
       if (!sessionStorage.getItem(CHUNK_RELOAD_KEY)) {
         sessionStorage.setItem(CHUNK_RELOAD_KEY, "1");
         window.location.reload();
@@ -100,7 +101,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       );
     }
 
-    sessionStorage.removeItem(CHUNK_RELOAD_KEY);
+    if (this.props.recoverChunkErrors !== false) sessionStorage.removeItem(CHUNK_RELOAD_KEY);
     return this.props.children;
   }
 }

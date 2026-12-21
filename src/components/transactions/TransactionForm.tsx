@@ -11,6 +11,11 @@ import { useUserCategories } from "@/hooks/useUserCategories";
 import { useAuth } from "@/lib/auth";
 import * as transactionService from "@/lib/services/transactions";
 import { evaluateFormula } from "@/lib/evaluateFormula";
+import {
+  emptyTransactionFields,
+  type TransactionDraft,
+  type TransactionFields,
+} from "./TransactionDraftProvider";
 
 function parseDatetimeLocal(value: string): number | null {
   if (!value) return null;
@@ -47,6 +52,27 @@ function formatDatetimeLocal(value: string, locale: string): string {
   }).format(date);
 }
 
+function formatToDatetimeLocal(timestamp: number): string {
+  const date = new Date(timestamp);
+  const year = date.getFullYear();
+  const month = (date.getMonth() + 1).toString().padStart(2, "0");
+  const day = date.getDate().toString().padStart(2, "0");
+  const hours = date.getHours().toString().padStart(2, "0");
+  const minutes = date.getMinutes().toString().padStart(2, "0");
+  return `${year}-${month}-${day}T${hours}:${minutes}`;
+}
+
+function getInitialFields(transaction?: Transaction): TransactionFields {
+  if (!transaction) return emptyTransactionFields;
+  return {
+    type: transaction.type,
+    amount: transaction.amount.toString(),
+    name: transaction.name ?? "",
+    category: transaction.category_id ?? undefined,
+    modifiedDateTime: null,
+  };
+}
+
 interface FormErrors {
   amount?: string;
   name?: string;
@@ -57,6 +83,7 @@ interface FormErrors {
 interface TransactionFormProps {
   userId: string;
   initialData?: Transaction;
+  draft?: TransactionDraft | null;
   onSuccess?: () => void;
   onCancel?: () => void;
 }
@@ -64,6 +91,7 @@ interface TransactionFormProps {
 export function TransactionForm({
   userId,
   initialData,
+  draft,
   onSuccess,
   onCancel,
 }: TransactionFormProps) {
@@ -76,17 +104,19 @@ export function TransactionForm({
   const isEditMode = !!initialData;
 
   const { activeCategories, isLoading: categoriesLoading } = useUserCategories(userId);
-  const [type, setType] = useState<"expense" | "income">(initialData?.type ?? "expense");
+  const [localFields, setLocalFields] = useState(() => getInitialFields(initialData));
+  const [isSubmittingLocally, setIsSubmittingLocally] = useState(false);
+  const { fields, setFields, isSubmitting, setIsSubmitting } = draft ?? {
+    fields: localFields,
+    setFields: setLocalFields,
+    isSubmitting: isSubmittingLocally,
+    setIsSubmitting: setIsSubmittingLocally,
+  };
+  const { type, amount, name, category, modifiedDateTime } = fields;
+  const createdAt =
+    modifiedDateTime ?? formatToDatetimeLocal(initialData?.created_at ?? Date.now());
   const categories = activeCategories.filter((category) => category.type === type);
-  const [amount, setAmount] = useState(initialData ? initialData.amount.toString() : "");
-  const [name, setName] = useState(initialData?.name ?? "");
-  const [category, setCategory] = useState<string | undefined>(
-    initialData?.category_id ?? undefined
-  );
-  const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState<FormErrors>({});
-  const [createdAt, setCreatedAt] = useState<string>("");
-  const [dateModified, setDateModified] = useState(false);
   const [isTouchDevice, setIsTouchDevice] = useState(true);
   const amountInputRef = useRef<HTMLInputElement>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
@@ -99,33 +129,19 @@ export function TransactionForm({
     return () => mq.removeEventListener("change", update);
   }, []);
 
-  const formatToDatetimeLocal = (timestamp: number): string => {
-    const date = new Date(timestamp);
-    const year = date.getFullYear();
-    const month = (date.getMonth() + 1).toString().padStart(2, "0");
-    const day = date.getDate().toString().padStart(2, "0");
-    const hours = date.getHours().toString().padStart(2, "0");
-    const minutes = date.getMinutes().toString().padStart(2, "0");
-    return `${year}-${month}-${day}T${hours}:${minutes}`;
-  };
-
   useEffect(() => {
-    if (initialData) {
-      setType(initialData.type);
-      setAmount(initialData.amount.toString());
-      setName(initialData.name || "");
-      setCategory(initialData.category_id ?? undefined);
-      setCreatedAt(formatToDatetimeLocal(initialData.created_at));
-      setDateModified(false);
-    } else {
-      setAmount("");
-      setName("");
-      setCategory(undefined);
-      setCreatedAt(formatToDatetimeLocal(Date.now()));
-      setDateModified(false);
-    }
+    setLocalFields(getInitialFields(initialData));
     setErrors({});
   }, [initialData]);
+
+  const changeFields = (changes: Partial<TransactionFields>) => {
+    setFields((previous) => ({ ...previous, ...changes }));
+  };
+
+  const changeType = (newType: TransactionFields["type"]) => {
+    if (type !== newType) changeFields({ type: newType, category: undefined });
+    if (errors.category) setErrors((previous) => ({ ...previous, category: undefined }));
+  };
 
   const validateForm = useCallback((): boolean => {
     const newErrors: FormErrors = {};
@@ -144,7 +160,7 @@ export function TransactionForm({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!validateForm() || !userId) return;
+    if (isSubmitting || !validateForm() || !userId) return;
 
     setIsSubmitting(true);
     setErrors({});
@@ -159,10 +175,10 @@ export function TransactionForm({
 
       const timezoneOffset = -new Date().getTimezoneOffset();
 
-      if (isEditMode && initialData) {
-        const parsedTimestamp = dateModified
-          ? parseDatetimeLocal(createdAt)
-          : initialData.created_at;
+      const parsedTimestamp =
+        modifiedDateTime === null ? null : parseDatetimeLocal(modifiedDateTime);
+
+      if (initialData) {
         await transactionService.updateTransaction({
           id: initialData.id,
           userId,
@@ -175,24 +191,17 @@ export function TransactionForm({
         });
         showToast(t("successMessages.updated"), "success");
       } else {
-        const createdAtTimestamp = dateModified
-          ? (parseDatetimeLocal(createdAt) ?? Date.now())
-          : Date.now();
         await transactionService.createTransaction({
           userId,
           amount: evaluatedAmount,
           name,
           categoryId: category,
           type,
-          createdAt: createdAtTimestamp,
+          createdAt: parsedTimestamp ?? Date.now(),
           timezoneOffset,
         });
 
-        setAmount("");
-        setName("");
-        setCategory(undefined);
-        setCreatedAt(formatToDatetimeLocal(Date.now()));
-        setDateModified(false);
+        setFields(emptyTransactionFields);
         showToast(t("successMessages.created"), "success");
       }
 
@@ -225,11 +234,7 @@ export function TransactionForm({
       <div className="flex rounded-full bg-gray-200 dark:bg-gray-700 p-1">
         <button
           type="button"
-          onClick={() => {
-            if (type !== "expense") setCategory(undefined);
-            setType("expense");
-            if (errors.category) setErrors((prev) => ({ ...prev, category: undefined }));
-          }}
+          onClick={() => changeType("expense")}
           disabled={isSubmitting}
           className={`flex-1 py-2 text-sm rounded-full transition-all duration-200 ${type === "expense" ? "bg-white dark:bg-gray-600 shadow-sm text-gray-900 dark:text-gray-100 font-medium" : "text-gray-500 dark:text-gray-400"} disabled:cursor-not-allowed disabled:opacity-20`}
         >
@@ -237,11 +242,7 @@ export function TransactionForm({
         </button>
         <button
           type="button"
-          onClick={() => {
-            if (type !== "income") setCategory(undefined);
-            setType("income");
-            if (errors.category) setErrors((prev) => ({ ...prev, category: undefined }));
-          }}
+          onClick={() => changeType("income")}
           disabled={isSubmitting}
           className={`flex-1 py-2 text-sm rounded-full transition-all duration-200 ${type === "income" ? "bg-white dark:bg-gray-600 shadow-sm text-gray-900 dark:text-gray-100 font-medium" : "text-gray-500 dark:text-gray-400"} disabled:cursor-not-allowed disabled:opacity-20`}
         >
@@ -268,7 +269,7 @@ export function TransactionForm({
             inputMode="decimal"
             value={amount}
             onChange={(e) => {
-              setAmount(e.target.value);
+              changeFields({ amount: e.target.value });
               if (errors.amount) setErrors((prev) => ({ ...prev, amount: undefined }));
             }}
             placeholder={t("amountPlaceholder")}
@@ -279,7 +280,7 @@ export function TransactionForm({
             <button
               type="button"
               onClick={() => {
-                setAmount("");
+                changeFields({ amount: "" });
                 document.getElementById("amount")?.focus();
               }}
               disabled={isSubmitting}
@@ -321,7 +322,7 @@ export function TransactionForm({
                   const start = input.selectionStart ?? amount.length;
                   const end = input.selectionEnd ?? start;
                   const newValue = amount.slice(0, start) + char + amount.slice(end);
-                  setAmount(newValue);
+                  changeFields({ amount: newValue });
                   input.focus();
                   setTimeout(() => {
                     input.setSelectionRange(start + 1, start + 1);
@@ -340,7 +341,7 @@ export function TransactionForm({
             onClick={() => {
               const result = evaluateFormula(amount);
               if (result !== null) {
-                setAmount(result.toString());
+                changeFields({ amount: result.toString() });
                 setErrors((prev) => ({ ...prev, amount: undefined }));
                 amountInputRef.current?.focus();
               } else {
@@ -380,7 +381,7 @@ export function TransactionForm({
           categories={categories}
           value={category}
           onChange={(newCategory) => {
-            setCategory(newCategory);
+            changeFields({ category: newCategory });
             if (errors.category) setErrors((prev) => ({ ...prev, category: undefined }));
           }}
           currentLang={lang}
@@ -404,7 +405,7 @@ export function TransactionForm({
             id="name"
             value={name}
             onChange={(e) => {
-              setName(e.target.value);
+              changeFields({ name: e.target.value });
               if (errors.name) setErrors((prev) => ({ ...prev, name: undefined }));
             }}
             placeholder={type === "income" ? t("namePlaceholderIncome") : t("namePlaceholder")}
@@ -415,7 +416,7 @@ export function TransactionForm({
             <button
               type="button"
               onClick={() => {
-                setName("");
+                changeFields({ name: "" });
                 if (errors.name) setErrors((prev) => ({ ...prev, name: undefined }));
                 nameInputRef.current?.focus();
               }}
@@ -449,10 +450,7 @@ export function TransactionForm({
               type="datetime-local"
               id="createdAt"
               value={createdAt}
-              onChange={(e) => {
-                setCreatedAt(e.target.value);
-                setDateModified(true);
-              }}
+              onChange={(e) => changeFields({ modifiedDateTime: e.target.value })}
               disabled={isSubmitting}
               className="absolute inset-0 h-full w-full cursor-pointer opacity-0 focus:outline-none [color-scheme:light] dark:[color-scheme:dark]"
               style={{ fontSize: "16px" }}
@@ -463,10 +461,7 @@ export function TransactionForm({
             type="datetime-local"
             id="createdAt"
             value={createdAt}
-            onChange={(e) => {
-              setCreatedAt(e.target.value);
-              setDateModified(true);
-            }}
+            onChange={(e) => changeFields({ modifiedDateTime: e.target.value })}
             disabled={isSubmitting}
             className="w-full min-h-[44px] rounded-xl border bg-white py-3 px-4 text-base text-gray-900 dark:bg-gray-800 dark:text-gray-200 border-gray-400 dark:border-gray-600 hover:border-black dark:hover:border-gray-400 focus:outline-none [color-scheme:light] dark:[color-scheme:dark]"
             style={{ fontSize: "16px" }}
@@ -480,7 +475,10 @@ export function TransactionForm({
           <Button
             type="button"
             variant="outline"
-            onClick={onCancel}
+            onClick={() => {
+              if (!isEditMode) setFields(emptyTransactionFields);
+              onCancel();
+            }}
             disabled={isSubmitting}
             className="flex-1 text-sm sm:text-base"
           >

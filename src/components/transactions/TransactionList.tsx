@@ -15,6 +15,7 @@ import { formatSignedCurrency } from "@/lib/currency";
 
 interface TransactionListProps {
   userId: string;
+  inactive?: boolean;
   onTransactionClick?: (transaction: TransactionWithCategory) => void;
   onLoadingChange?: (loading: boolean) => void;
   type?: "expense" | "income";
@@ -123,6 +124,7 @@ function hasActiveFilters(filters: Filters): boolean {
 
 export function TransactionList({
   userId,
+  inactive = false,
   onTransactionClick,
   onLoadingChange,
   type,
@@ -314,6 +316,13 @@ export function TransactionList({
       window.removeEventListener("online", onOnline);
     };
   }, [userId, cacheable, fetchTransactions]);
+
+  // A retained list can miss changes made on another tab while realtime is offline.
+  const wasInactive = useRef(false);
+  useEffect(() => {
+    if (wasInactive.current && !inactive) void fetchTransactions("refresh");
+    wasInactive.current = inactive;
+  }, [inactive, fetchTransactions]);
 
   const handleDelete = useCallback(
     async ({ id }: TransactionWithCategory) => {

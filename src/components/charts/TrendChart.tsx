@@ -494,7 +494,10 @@ export function IncomeExpenseTrendChart({
             </div>
           ) : (
             <div>
-              <div className="h-80 sm:h-[420px] [&>div]:outline-none [&_svg]:outline-none">
+              <div
+                data-no-page-swipe
+                className="h-80 sm:h-[420px] [&>div]:outline-none [&_svg]:outline-none"
+              >
                 {TrendPlot ? (
                   <TrendPlot
                     chartData={chartData}

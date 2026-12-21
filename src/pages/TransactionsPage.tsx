@@ -1,9 +1,10 @@
-import { useCallback, useState, useEffect, useMemo } from "react";
+import { useCallback, useState, useEffect, useMemo, useRef } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { RefreshCw } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useUserCategories } from "@/hooks/useUserCategories";
+import { inactiveTabKey } from "@/components/navigation/tabPaths";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { TransactionList } from "@/components/transactions/TransactionList";
 import {
@@ -20,7 +21,13 @@ export function TransactionsPage() {
   const navigate = useNavigate();
   const { search, key: locationKey } = useLocation();
   const [searchParams] = useSearchParams();
-  const { activeCategories: categories } = useUserCategories(user?.id);
+  const { activeCategories: categories, refresh } = useUserCategories(user?.id);
+  const inactive = locationKey === inactiveTabKey;
+  const wasInactive = useRef(false);
+  useEffect(() => {
+    if (wasInactive.current && !inactive) void refresh();
+    wasInactive.current = inactive;
+  }, [inactive, refresh]);
   const [isFetching, setIsFetching] = useState(false);
 
   const applied = useMemo(() => readTransactionFilters(searchParams), [searchParams]);
@@ -94,6 +101,7 @@ export function TransactionsPage() {
       </div>
       <TransactionList
         key={`${user.id}:${JSON.stringify(appliedFilters)}`}
+        inactive={inactive}
         userId={user.id}
         onTransactionClick={handleTransactionClick}
         onLoadingChange={setIsFetching}

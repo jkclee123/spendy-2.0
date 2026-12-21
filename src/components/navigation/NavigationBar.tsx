@@ -3,38 +3,47 @@ import { useLocation } from "react-router-dom";
 import { Wallet, PieChart, PlusCircle, LayoutGrid, Settings, type LucideIcon } from "lucide-react";
 import { NavigationLink } from "@/components/ui/NavigationLink";
 import { useTranslation } from "react-i18next";
-import { getTransactionCreateUrl } from "@/lib/transactionNavigation";
+import { tabOrder, tabPaths, type Tab, type TabPath } from "./tabPaths";
+import { getTransactionCreateUrl, getTransactionsUrl } from "@/lib/transactionNavigation";
 
 interface NavItem {
-  href: string;
-  key: "transactions" | "charts" | "create" | "categories" | "settings";
+  href: TabPath;
+  key: Tab;
   icon: LucideIcon;
   exact?: boolean;
 }
 
 const navItems: NavItem[] = [
-  { href: "/transactions", key: "transactions", icon: Wallet },
-  { href: "/charts", key: "charts", icon: PieChart },
-  { href: "/transactions/create", key: "create", icon: PlusCircle },
-  { href: "/categories", key: "categories", icon: LayoutGrid },
-  { href: "/settings", key: "settings", icon: Settings, exact: true },
+  { href: tabPaths.transactions, key: "transactions", icon: Wallet },
+  { href: tabPaths.charts, key: "charts", icon: PieChart },
+  { href: tabPaths.create, key: "create", icon: PlusCircle },
+  { href: tabPaths.categories, key: "categories", icon: LayoutGrid },
+  { href: tabPaths.settings, key: "settings", icon: Settings, exact: true },
 ];
 
 interface NavLinkProps {
   item: NavItem;
+  href: string;
   isActive: boolean;
   label: string;
   showLabel?: boolean;
   isDesktop?: boolean;
 }
 
-function NavLink({ item, isActive, label, showLabel = true, isDesktop = false }: NavLinkProps) {
+function NavLink({
+  item,
+  href,
+  isActive,
+  label,
+  showLabel = true,
+  isDesktop = false,
+}: NavLinkProps) {
   const Icon = item.icon;
   const preload = item.key === "charts" && !isActive ? preloadCharts : undefined;
 
   return (
     <NavigationLink
-      href={item.href}
+      href={href}
       onPointerEnter={preload}
       onPointerDown={preload}
       onFocus={preload}
@@ -44,12 +53,12 @@ function NavLink({ item, isActive, label, showLabel = true, isDesktop = false }:
         ${
           isDesktop
             ? "flex-row w-[calc(100%-8px)] transition-all duration-200 pl-[24px] gap-0 group-hover:gap-3 py-2"
-            : "flex-col gap-1 mt-1 pt-2 pb-2 px-3"
+            : "relative flex-col gap-1 pt-2 pb-2 motion-safe:transition-colors"
         }
         ${
           isActive
-            ? "text-accent-500 dark:text-accent-400 bg-gray-300 dark:bg-gray-800"
-            : "text-gray-800 dark:text-gray-100 hover:text-black dark:hover:text-white hover:bg-gray-300 dark:hover:bg-gray-800"
+            ? `text-accent-500 dark:text-accent-400 ${isDesktop ? "bg-gray-300 dark:bg-gray-800" : ""}`
+            : `text-gray-800 dark:text-gray-100 hover:text-black dark:hover:text-white ${isDesktop ? "hover:bg-gray-300 dark:hover:bg-gray-800" : ""}`
         }
       `}
       aria-current={isActive ? "page" : undefined}
@@ -73,7 +82,19 @@ function NavLink({ item, isActive, label, showLabel = true, isDesktop = false }:
   );
 }
 
-export function NavigationBar({ isLanguageReady = true }: { isLanguageReady?: boolean }) {
+interface NavigationBarProps {
+  isLanguageReady?: boolean;
+  mobileTransactionsSearch?: string;
+  swipeProgress?: number;
+  swipeSettling?: boolean;
+}
+
+export function NavigationBar({
+  isLanguageReady = true,
+  mobileTransactionsSearch = "",
+  swipeProgress,
+  swipeSettling,
+}: NavigationBarProps) {
   const { pathname, search } = useLocation();
   const { t } = useTranslation("nav");
 
@@ -88,16 +109,41 @@ export function NavigationBar({ isLanguageReady = true }: { isLanguageReady?: bo
   const getHref = (item: NavItem) =>
     item.key === "create" ? getTransactionCreateUrl(pathname, search) : item.href;
 
+  const getMobileHref = (item: NavItem) => {
+    if (item.key === "transactions") return getTransactionsUrl(mobileTransactionsSearch);
+    if (item.key === "create" && !pathname.startsWith("/transactions")) {
+      return getTransactionCreateUrl(tabPaths.transactions, mobileTransactionsSearch);
+    }
+    return getHref(item);
+  };
+
+  const activeIndex = tabOrder.findIndex((path) =>
+    navItems.some((item) => item.href === path && getIsActive(item))
+  );
+
   return (
     <>
       {/* Mobile Bottom Navigation */}
       {isLanguageReady && (
-        <nav className="fixed bottom-0 left-0 right-0 z-50 bg-gray-200/80 backdrop-blur-md dark:bg-gray-900/80 lg:hidden pb-safe">
-          <div className="flex h-[5rem] items-start justify-around">
+        <nav
+          data-page-swipe-nav
+          className="fixed bottom-0 left-0 right-0 z-50 bg-gray-200/80 backdrop-blur-md dark:bg-gray-900/80 lg:hidden pb-safe"
+        >
+          <div className="relative grid h-[5rem] grid-cols-5 items-start pt-1">
+            {activeIndex !== -1 && (
+              <div
+                aria-hidden="true"
+                className={`pointer-events-none absolute left-0 top-1 flex w-1/5 justify-center ${swipeProgress === undefined || swipeSettling ? "motion-safe:transition-transform motion-safe:duration-[220ms] motion-safe:ease-out" : ""}`}
+                style={{ transform: `translateX(${(activeIndex + (swipeProgress ?? 0)) * 100}%)` }}
+              >
+                <div className="h-[3.625rem] w-[calc(100%-0.25rem)] max-w-[5.5rem] rounded-2xl bg-gray-300 dark:bg-gray-800" />
+              </div>
+            )}
             {navItems.map((item) => (
               <NavLink
                 key={item.href}
-                item={{ ...item, href: getHref(item) }}
+                item={item}
+                href={getMobileHref(item)}
                 isActive={getIsActive(item)}
                 label={t(item.key)}
               />
@@ -112,7 +158,8 @@ export function NavigationBar({ isLanguageReady = true }: { isLanguageReady?: bo
           {navItems.map((item) => (
             <NavLink
               key={item.href}
-              item={{ ...item, href: getHref(item) }}
+              item={item}
+              href={getHref(item)}
               isActive={getIsActive(item)}
               label={t(item.key)}
               showLabel={true}

@@ -117,6 +117,18 @@ afterEach(() => {
 });
 
 describe("TransactionList lifecycle recovery", () => {
+  it("refreshes a retained list when returning from another tab without realtime", async () => {
+    const view = await renderList();
+    mocks.list.mockClear();
+    view.rerender(<TransactionList userId="user" inactive />);
+    expect(mocks.list).not.toHaveBeenCalled();
+    mocks.list.mockResolvedValue(page([{ ...transactions(1)[0], name: "New purchase" }]));
+    await act(async () => view.rerender(<TransactionList userId="user" />));
+    expect(mocks.list).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("New purchase")).toBeTruthy();
+    expect(mocks.channel).toHaveBeenCalledTimes(1);
+  });
+
   it("fetches new transactions on visibility without a prior disconnect callback", async () => {
     await renderList();
     act(() => emitStatus("SUBSCRIBED"));
