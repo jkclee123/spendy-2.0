@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { Profiler } from "react";
 import { TransactionList } from "@/components/transactions/TransactionList";
 import { SwipeableCard } from "@/components/ui/SwipeableCard";
 
@@ -31,8 +32,16 @@ const rows = [
   { id: "lunch", name: "Lunch", amount: 30, type: "expense", created_at: 2000 },
 ];
 
+const frames = new Map<number, FrameRequestCallback>();
+let frameId = 0;
+
 beforeEach(() => {
   vi.useFakeTimers();
+  vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => {
+    frames.set(++frameId, callback);
+    return frameId;
+  });
+  vi.stubGlobal("cancelAnimationFrame", (id: number) => frames.delete(id));
   mocks.remove.mockReset();
   mocks.list.mockReset().mockResolvedValue({ data: rows, hasMore: false, nextCursor: null });
   mocks.toast.mockClear();
@@ -40,10 +49,26 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  frames.clear();
   localStorage.clear();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
+
+function paintFrame() {
+  const callbacks = [...frames.values()];
+  frames.clear();
+  act(() => callbacks.forEach((callback) => callback(0)));
+}
+
+function expectSettled(row: HTMLElement, offset: string) {
+  const card = row.closest<HTMLElement>("[data-no-page-swipe]");
+  expect(row.style.transform).toBe(`var(--swipe-drag-transform, translate3d(${offset}, 0, 0))`);
+  expect(card?.hasAttribute("data-dragging")).toBe(false);
+  expect(card?.style.getPropertyValue("--swipe-drag-transform")).toBe("");
+  expect(card?.style.getPropertyValue("--swipe-drag-scale")).toBe("");
+  expect(card?.style.getPropertyValue("--swipe-drag-extension")).toBe("");
+}
 
 async function renderList() {
   const edit = vi.fn();
@@ -78,10 +103,56 @@ async function finishExit() {
 }
 
 describe("shared swipe actions", () => {
+  it("paints the latest move once per frame without rerendering the card", () => {
+    const onRender = vi.fn();
+    const remove = vi.fn();
+    render(
+      <Profiler id="swipe" onRender={onRender}>
+        <SwipeableCard onSwipeAction={remove} onClick={vi.fn()}>
+          Item
+        </SwipeableCard>
+      </Profiler>
+    );
+    const row = screen.getByRole("button", { name: "Item" });
+    const card = row.closest<HTMLElement>("[data-no-page-swipe]");
+    onRender.mockClear();
+    start(row);
+    move(row, 50);
+    move(row, 150);
+    expect(frames.size).toBe(1);
+    expect(card?.hasAttribute("data-dragging")).toBe(false);
+    paintFrame();
+    expect(card?.style.getPropertyValue("--swipe-drag-transform")).toBe(
+      "translate3d(-150px, 0, 0)"
+    );
+    expect(card?.style.getPropertyValue("--swipe-drag-extension")).toBe("90px");
+    move(row, 240);
+    paintFrame();
+    expect(card?.style.getPropertyValue("--swipe-drag-transform")).toBe(
+      "translate3d(-240px, 0, 0)"
+    );
+    expect(onRender).not.toHaveBeenCalled();
+    move(row, 210);
+    fireEvent.lostPointerCapture(row, { pointerId: 1 });
+    expect(frames.size).toBe(0);
+    expectSettled(row, "0px");
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it("uses the release position when a swipe ends before its first frame", async () => {
+    const { tea } = await renderList();
+    start(tea);
+    move(tea, 230);
+    release(tea, 70);
+    expect(frames.size).toBe(0);
+    expectSettled(tea, "-60px");
+    expect(mocks.remove).not.toHaveBeenCalled();
+  });
+
   it("reveals the action on a partial swipe and accepts a tap without opening the editor", async () => {
     const { tea, edit } = await renderList();
     swipe(tea, 100);
-    expect(tea.style.transform).toBe("translateX(-60px)");
+    expectSettled(tea, "-60px");
     expect(edit).not.toHaveBeenCalled();
     expect(mocks.remove).not.toHaveBeenCalled();
     mocks.list.mockResolvedValue({ data: [rows[1]], hasMore: false, nextCursor: null });
@@ -106,6 +177,7 @@ describe("shared swipe actions", () => {
     move(tea, 240);
     expect(mocks.remove).not.toHaveBeenCalled();
     release(tea, 240);
+    expectSettled(tea, "-100%");
     expect(mocks.remove).toHaveBeenCalledExactlyOnceWith({ id: "tea", userId: "user" });
     expect(edit).not.toHaveBeenCalled();
     await finishExit();
@@ -123,12 +195,12 @@ describe("shared swipe actions", () => {
     move(tea, 230);
     move(tea, 80);
     release(tea, 80);
-    expect(tea.style.transform).toBe("translateX(-60px)");
+    expectSettled(tea, "-60px");
     swipe(tea, -65);
-    expect(tea.style.transform).toBe("translateX(0px)");
+    expectSettled(tea, "0px");
     swipe(tea, 70);
     fireEvent.pointerDown(document.body);
-    expect(tea.style.transform).toBe("translateX(0px)");
+    expectSettled(tea, "0px");
     expect(mocks.remove).not.toHaveBeenCalled();
     expect(edit).not.toHaveBeenCalled();
     fireEvent.click(tea);
@@ -145,7 +217,7 @@ describe("shared swipe actions", () => {
     move(tea, 220);
     fireEvent.pointerCancel(tea, { pointerId: 1 });
     swipe(tea, 20);
-    expect(tea.style.transform).toBe("translateX(0px)");
+    expectSettled(tea, "0px");
     expect(mocks.remove).not.toHaveBeenCalled();
   });
 
@@ -154,10 +226,10 @@ describe("shared swipe actions", () => {
     const { tea } = await renderList();
     const trash = screen.getAllByRole("button", { name: "delete" })[1];
     act(() => trash.focus());
-    expect(tea.style.transform).toBe("translateX(-60px)");
+    expectSettled(tea, "-60px");
     fireEvent.keyDown(trash, { key: "Escape" });
     expect(document.activeElement).toBe(tea);
-    expect(tea.style.transform).toBe("translateX(0px)");
+    expectSettled(tea, "0px");
     mocks.list.mockResolvedValue({ data: [rows[1]], hasMore: false, nextCursor: null });
     await act(async () => swipe(tea, 190));
     expect(screen.queryByText("Tea")).toBeNull();
@@ -171,7 +243,7 @@ describe("shared swipe actions", () => {
     await finishExit();
     expect(screen.getByText("Tea")).toBeTruthy();
     expect(screen.getByText("-$40.00")).toBeTruthy();
-    expect(tea.style.transform).toBe("translateX(0px)");
+    expectSettled(tea, "0px");
   });
 
   it("uses the same reveal and full swipe for the green activation button", async () => {
@@ -189,9 +261,9 @@ describe("shared swipe actions", () => {
     const row = screen.getByRole("button", { name: "Inactive" });
     swipe(row, 100);
     expect(activate).not.toHaveBeenCalled();
-    expect(row.style.transform).toBe("translateX(-60px)");
+    expectSettled(row, "-60px");
     fireEvent.keyDown(row, { key: "Escape" });
-    expect(row.style.transform).toBe("translateX(0px)");
+    expectSettled(row, "0px");
     await act(async () => swipe(row, 190));
     expect(activate).toHaveBeenCalledOnce();
   });

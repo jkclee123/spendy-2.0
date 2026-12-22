@@ -14,12 +14,27 @@ interface SwipeableCardProps {
 
 const REVEAL_WIDTH = 60;
 const BUTTON_SIZE = 48;
+const DRAG_TRANSITION =
+  "motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out group-data-[dragging]/swipe:transition-none";
 const colorClasses = {
   red: "bg-[#ff5157]",
   yellow: "bg-yellow-500",
   blue: "bg-blue-500",
   green: "bg-green-500",
 };
+
+function paintDrag(card: HTMLDivElement, distance: number | null) {
+  card.toggleAttribute("data-dragging", distance !== null);
+  if (distance === null) {
+    card.style.removeProperty("--swipe-drag-transform");
+    card.style.removeProperty("--swipe-drag-scale");
+    card.style.removeProperty("--swipe-drag-extension");
+    return;
+  }
+  card.style.setProperty("--swipe-drag-transform", `translate3d(${-distance}px, 0, 0)`);
+  card.style.setProperty("--swipe-drag-scale", String(Math.min(1, distance / REVEAL_WIDTH)));
+  card.style.setProperty("--swipe-drag-extension", `${Math.max(0, distance - REVEAL_WIDTH)}px`);
+}
 
 export function SwipeableCard({
   children,
@@ -31,8 +46,9 @@ export function SwipeableCard({
 }: SwipeableCardProps) {
   const content = useRef<HTMLDivElement>(null);
   const [pending, setPending] = useState(false);
-  const { distance, isSwiping, open, setOpen, consumeSwipeClick, ref, handlers } = useSwipeGesture({
+  const { open, setOpen, consumeSwipeClick, ref, handlers } = useSwipeGesture({
     onSwipeLeft: commit,
+    paintDrag,
     revealWidth: REVEAL_WIDTH,
     disabled: disabled || pending || !onSwipeAction,
   });
@@ -65,7 +81,7 @@ export function SwipeableCard({
       ref={ref}
       data-no-page-swipe
       inert={pending}
-      className={`grid overflow-hidden motion-safe:transition-[grid-template-rows,margin] motion-safe:duration-150 ${
+      className={`group/swipe grid overflow-hidden motion-safe:transition-[grid-template-rows,margin] motion-safe:duration-150 ${
         pending
           ? "grid-rows-[0fr] -mb-[var(--swipe-gap,0px)] motion-safe:delay-200"
           : "grid-rows-[1fr]"
@@ -93,43 +109,58 @@ export function SwipeableCard({
           }}
           {...handlers}
           style={{
-            transform: pending ? "translateX(-100%)" : `translateX(${-distance}px)`,
+            transform: `var(--swipe-drag-transform, translate3d(${pending ? "-100%" : open ? `-${REVEAL_WIDTH}px` : "0px"}, 0, 0))`,
             touchAction: "pan-y pinch-zoom",
           }}
           className={`
             relative flex min-h-[72px] select-none items-center justify-between rounded-xl
             border border-gray-400 bg-white p-4 dark:border-gray-500 dark:bg-gray-800
             ${onClick ? "cursor-pointer hover:border-black hover:shadow-sm dark:hover:border-gray-400" : ""}
-            ${isSwiping ? "cursor-grabbing" : "motion-safe:transition-transform motion-safe:duration-200 motion-safe:ease-out"}
+            group-data-[dragging]/swipe:cursor-grabbing ${DRAG_TRANSITION}
           `}
         >
           {children}
         </div>
         {onSwipeAction && !disabled && (
-          <button
-            type="button"
-            aria-label={actionLabel}
-            onFocus={() => setOpen(true)}
-            onClick={commit}
-            className={`absolute right-0 top-1/2 flex items-center justify-center rounded-full text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gray-900
-              ${colorClasses[actionColor]}
-              ${open && !isSwiping ? "" : "pointer-events-none"}
-              ${isSwiping ? "" : "motion-safe:transition-[width,transform] motion-safe:duration-200 motion-safe:ease-out"}`}
-            style={{
-              height: BUTTON_SIZE,
-              width: pending
-                ? "100%"
-                : Math.max(BUTTON_SIZE, distance - (REVEAL_WIDTH - BUTTON_SIZE)),
-              transform: `translateY(-50%) scale(${pending ? 1 : Math.min(1, distance / REVEAL_WIDTH)})`,
-              transformOrigin: "right center",
-            }}
-          >
-            <Icon
-              className={`absolute h-5 w-5 -translate-x-1/2 motion-safe:transition-[left] motion-safe:duration-200 motion-safe:ease-out ${pending ? "left-6" : "left-1/2"}`}
-              strokeWidth={1.75}
+          <>
+            <div
               aria-hidden="true"
+              className={`pointer-events-none absolute inset-x-0 top-1/2 origin-right overflow-hidden rounded-full text-white ${DRAG_TRANSITION}`}
+              style={{
+                height: BUTTON_SIZE,
+                transform: `translateY(-50%) scale(var(--swipe-drag-scale, ${pending || open ? 1 : 0}))`,
+              }}
+            >
+              {/* The fixed clip rounds the right edge as the fill slides in from the right. */}
+              <div
+                className={`absolute inset-0 rounded-l-full ${colorClasses[actionColor]} ${DRAG_TRANSITION}`}
+                style={{
+                  transform: pending
+                    ? "translate3d(0, 0, 0)"
+                    : `translate3d(calc(100% - ${BUTTON_SIZE}px - var(--swipe-drag-extension, 0px)), 0, 0)`,
+                }}
+              />
+              <div
+                className={`absolute inset-0 flex items-center justify-end pr-3.5 ${DRAG_TRANSITION}`}
+                style={{
+                  transform: pending
+                    ? `translate3d(calc(${BUTTON_SIZE}px - 100%), 0, 0)`
+                    : "translate3d(calc(var(--swipe-drag-extension, 0px) * -0.5), 0, 0)",
+                }}
+              >
+                <Icon className="h-5 w-5" strokeWidth={1.75} />
+              </div>
+            </div>
+            <button
+              type="button"
+              aria-label={actionLabel}
+              onFocus={() => setOpen(true)}
+              onClick={commit}
+              className={`absolute right-0 top-1/2 -translate-y-1/2 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-gray-900
+                group-data-[dragging]/swipe:pointer-events-none ${open ? "" : "pointer-events-none"}`}
+              style={{ height: BUTTON_SIZE, width: BUTTON_SIZE }}
             />
-          </button>
+          </>
         )}
       </div>
     </div>

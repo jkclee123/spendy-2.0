@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 
 interface SwipeGestureConfig {
   onSwipeLeft?: () => void;
+  paintDrag: (card: HTMLDivElement, distance: number | null) => void;
   disabled?: boolean;
   revealWidth: number;
 }
@@ -13,6 +14,12 @@ interface Drag {
   width: number;
   start: number;
   horizontal: boolean;
+  distance: number;
+  frame?: number;
+}
+
+function stopDrag(gesture: Drag | null) {
+  if (gesture?.frame !== undefined) cancelAnimationFrame(gesture.frame);
 }
 
 // Match the card's 200ms sweep followed by the 150ms collapse.
@@ -21,12 +28,26 @@ export function waitForSwipeExit(): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, 350));
 }
 
-export function useSwipeGesture({ onSwipeLeft, disabled, revealWidth }: SwipeGestureConfig) {
+export function useSwipeGesture({
+  onSwipeLeft,
+  paintDrag,
+  disabled,
+  revealWidth,
+}: SwipeGestureConfig) {
   const ref = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
   const suppressClick = useRef(false);
   const [open, setOpen] = useState(false);
-  const [distance, setDistance] = useState<number | null>(null);
+
+  useLayoutEffect(() => {
+    if (disabled) return;
+    const card = ref.current;
+    return () => {
+      stopDrag(drag.current);
+      drag.current = null;
+      if (card) paintDrag(card, null);
+    };
+  }, [disabled, paintDrag]);
 
   useEffect(() => {
     if (!open) return;
@@ -42,7 +63,7 @@ export function useSwipeGesture({ onSwipeLeft, disabled, revealWidth }: SwipeGes
   }, [open]);
 
   function onPointerDown(event: PointerEvent<HTMLDivElement>) {
-    if (disabled || !onSwipeLeft || event.button !== 0 || !event.isPrimary) return;
+    if (disabled || !onSwipeLeft || drag.current || event.button !== 0 || !event.isPrimary) return;
     suppressClick.current = false;
     event.currentTarget.setPointerCapture(event.pointerId);
     drag.current = {
@@ -52,6 +73,7 @@ export function useSwipeGesture({ onSwipeLeft, disabled, revealWidth }: SwipeGes
       width: event.currentTarget.offsetWidth,
       start: open ? revealWidth : 0,
       horizontal: false,
+      distance: 0,
     };
   }
 
@@ -69,13 +91,20 @@ export function useSwipeGesture({ onSwipeLeft, disabled, revealWidth }: SwipeGes
       }
       gesture.horizontal = true;
     }
-    setDistance(Math.max(0, Math.min(gesture.start + dx, gesture.width)));
+    gesture.distance = Math.max(0, Math.min(gesture.start + dx, gesture.width));
+    if (gesture.frame !== undefined) return;
+    gesture.frame = requestAnimationFrame(() => {
+      gesture.frame = undefined;
+      if (ref.current) paintDrag(ref.current, gesture.distance);
+    });
   }
 
   function cancel(event: PointerEvent<HTMLDivElement>) {
-    if (drag.current?.id !== event.pointerId) return;
+    const gesture = drag.current;
+    if (gesture?.id !== event.pointerId) return;
     drag.current = null;
-    setDistance(null);
+    stopDrag(gesture);
+    if (gesture.horizontal && ref.current) paintDrag(ref.current, null);
   }
 
   function onPointerUp(event: PointerEvent<HTMLDivElement>) {
@@ -101,8 +130,6 @@ export function useSwipeGesture({ onSwipeLeft, disabled, revealWidth }: SwipeGes
     ref,
     open,
     setOpen,
-    distance: distance ?? (open ? revealWidth : 0),
-    isSwiping: distance !== null,
     consumeSwipeClick,
     handlers: {
       onPointerDown,
