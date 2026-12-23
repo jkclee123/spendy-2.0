@@ -31,6 +31,7 @@ function readExclusions(storageKey: string) {
 function byYear(
   annual: AnnualCategoryTotal[],
   current: ChartOverview["current"],
+  earliest: ChartOverview["earliest"],
   excluded: ReadonlySet<string>
 ) {
   const totals = new Map<number, { expense: number; includedExpense: number; income: number }>();
@@ -52,7 +53,10 @@ function byYear(
       includedExpense: 0,
       income: 0,
     };
-    const months = year === current.year ? current.month + 1 : 12;
+    // Count calendar months inclusively, even with no spending or filtered categories.
+    const startMonth = year === earliest?.year ? earliest.month : 0;
+    const endMonth = year === current.year ? current.month : 11;
+    const months = endMonth - startMonth + 1;
     return {
       year,
       averageExpense: includedExpense / months,
@@ -88,6 +92,7 @@ export function AnnualChart({ userId, overview }: { userId: string; overview?: C
       userId={userId}
       annual={overview.annual}
       current={overview.current}
+      earliest={overview.earliest}
     />
   );
 }
@@ -96,10 +101,12 @@ function AnnualHistory({
   userId,
   annual,
   current,
+  earliest,
 }: {
   userId: string;
   annual: AnnualCategoryTotal[];
   current: ChartOverview["current"];
+  earliest: ChartOverview["earliest"];
 }) {
   const { t } = useTranslation("charts");
   const { lang } = useLanguage();
@@ -107,7 +114,10 @@ function AnnualHistory({
   const storageKey = `spendy:annual-chart:exclusions:${userId}`;
   const [excluded, setExcluded] = useState(() => readExclusions(storageKey));
   const [selectedYear, setSelectedYear] = useState<number>();
-  const data = useMemo(() => byYear(annual, current, excluded), [annual, current, excluded]);
+  const data = useMemo(
+    () => byYear(annual, current, earliest, excluded),
+    [annual, current, earliest, excluded]
+  );
   const latest = data[data.length - 1]!;
   const selected = data.find((row) => row.year === selectedYear) ?? latest;
 

@@ -30,7 +30,7 @@ await i18n.init({ lng: "en", resources: { en: messages }, initAsync: false });
 
 const overview: ChartOverview = {
   current: { year: 2026, month: 1 },
-  earliest: { year: 2024, month: 11 },
+  earliest: { year: 2024, month: 0 },
   expenses: [],
   income: [],
   annual: [
@@ -97,6 +97,40 @@ it("shows continuous years with full-year averages and selects year-to-date by d
   fireEvent.click(await yearButton(2025));
   expect(details().getByRole("heading", { name: "2025" })).toBeTruthy();
   expect(details().getAllByText("$0.00")).toHaveLength(2);
+});
+
+it("counts February through December in the first year and all 12 months in later full years", async () => {
+  mocks.overview.mockResolvedValue({
+    ...overview,
+    earliest: { year: 2024, month: 1 },
+    annual: [
+      { year: 2024, category_id: "food", type: "expense", total: 1100 },
+      { year: 2024, category_id: "car", type: "expense", total: 1100 },
+      { year: 2025, category_id: "car", type: "expense", total: 1200 },
+    ],
+  });
+  renderCharts();
+  fireEvent.click(await yearButton(2024));
+  expect(details().getByText("$200.00")).toBeTruthy();
+  await openExclusions();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Food" }));
+  expect(details().getByText("$100.00")).toBeTruthy();
+  expect(details().getByText("-$2,200.00")).toBeTruthy();
+  fireEvent.click(await yearButton(2025));
+  expect(details().getByText("$100.00")).toBeTruthy();
+});
+
+it("counts every month since a February start through the current month, including gaps", async () => {
+  mocks.overview.mockResolvedValue({
+    ...overview,
+    earliest: { year: 2026, month: 1 },
+    current: { year: 2026, month: 3 },
+    annual: [{ year: 2026, category_id: "food", type: "expense", total: 300 }],
+  });
+  renderCharts();
+  await yearButton(2026);
+  expect(details().getByText("$100.00")).toBeTruthy();
+  expect(details().getByText("-$300.00")).toBeTruthy();
 });
 
 it("filters only average expenses and keeps annual net income unchanged", async () => {
