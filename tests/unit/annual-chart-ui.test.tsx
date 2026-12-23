@@ -99,30 +99,29 @@ it("shows continuous years with full-year averages and selects year-to-date by d
   expect(details().getAllByText("$0.00")).toHaveLength(2);
 });
 
-it("filters locally, includes historical inactive categories and preserves the selected year", async () => {
+it("filters only average expenses and keeps annual net income unchanged", async () => {
   renderCharts();
   fireEvent.click(await yearButton(2024));
   const toggle = await openExclusions();
   const expenses = within(screen.getByRole("group", { name: "Expense categories" }));
-  const income = within(screen.getByRole("group", { name: "Income categories" }));
+  expect(screen.queryByRole("checkbox", { name: "Salary" })).toBeNull();
   expect(expenses.getByRole("checkbox", { name: "Car" })).toBeTruthy();
   expect(expenses.queryByRole("checkbox", { name: "Unused" })).toBeNull();
 
   const food = expenses.getByRole<HTMLInputElement>("checkbox", { name: "Food" });
   expect(food.checked).toBe(false);
-  fireEvent.click(food);
+  fireEvent.click(expenses.getByText("Food"));
+  expect(food.checked).toBe(true);
   expect(details().getByText("$100.00")).toBeTruthy();
-  expect(details().getByText("$1,800.00")).toBeTruthy();
-  fireEvent.click(income.getByRole("checkbox", { name: "Salary" }));
-  expect(details().getByText("$100.00")).toBeTruthy();
-  expect(details().getByText("-$1,200.00")).toBeTruthy();
-  expect(toggle.textContent).toContain("(2)");
+  expect(details().getByText("$600.00")).toBeTruthy();
+  expect(toggle.textContent).toContain("(1)");
 
   for (const box of screen.getAllByRole<HTMLInputElement>("checkbox")) {
     if (!box.checked) fireEvent.click(box);
   }
   expect(details().getByRole("heading", { name: "2024" })).toBeTruthy();
-  expect(details().getAllByText("$0.00")).toHaveLength(2);
+  expect(details().getByText("$0.00")).toBeTruthy();
+  expect(details().getByText("$600.00")).toBeTruthy();
   expect(await yearButton(2025)).toBeTruthy();
   expect(await yearButton(2026)).toBeTruthy();
 
@@ -135,15 +134,14 @@ it("filters locally, includes historical inactive categories and preserves the s
   expect(screen.getByTestId("location").textContent).toBe("?keep=yes");
 });
 
-it("remembers exclusions per account and handles uncategorized income separately", async () => {
+it("remembers expense exclusions per account without changing year-to-date net income", async () => {
   const first = renderCharts();
   await yearButton(2026);
   const toggle = await openExclusions();
-  const income = within(screen.getByRole("group", { name: "Income categories" }));
-  const uncategorized = income.getByRole<HTMLInputElement>("checkbox", { name: "Uncategorized" });
+  const uncategorized = screen.getByRole<HTMLInputElement>("checkbox", { name: "Uncategorized" });
   fireEvent.click(uncategorized);
-  expect(details().getByText("$50.00")).toBeTruthy();
-  expect(details().getByText("-$100.00")).toBeTruthy();
+  expect(details().getByText("$0.00")).toBeTruthy();
+  expect(details().getByText("-$10.00")).toBeTruthy();
   uncategorized.focus();
   fireEvent.keyDown(uncategorized, { key: "Escape" });
   expect(toggle.getAttribute("aria-expanded")).toBe("false");
@@ -160,14 +158,24 @@ it("remembers exclusions per account and handles uncategorized income separately
   mocks.userId = "first-account";
   renderCharts();
   await yearButton(2026);
-  expect(details().getByText("-$100.00")).toBeTruthy();
+  expect(details().getByText("-$10.00")).toBeTruthy();
   await openExclusions(1);
-  expect(
-    within(screen.getByRole("group", { name: "Income categories" })).getByRole<HTMLInputElement>(
-      "checkbox",
-      { name: "Uncategorized" }
-    ).checked
-  ).toBe(true);
+  expect(screen.getByRole<HTMLInputElement>("checkbox", { name: "Uncategorized" }).checked).toBe(
+    true
+  );
+});
+
+it("restores saved expense filters and ignores previously saved income filters", async () => {
+  localStorage.setItem(
+    "spendy:annual-chart:exclusions:first-account",
+    JSON.stringify(["income:salary", "income:", "expense:food"])
+  );
+  renderCharts();
+  fireEvent.click(await yearButton(2024));
+  await openExclusions(1);
+  expect(screen.getByRole<HTMLInputElement>("checkbox", { name: "Food" }).checked).toBe(true);
+  expect(details().getByText("$100.00")).toBeTruthy();
+  expect(details().getByText("$600.00")).toBeTruthy();
 });
 
 it("shows an empty state when there is no transaction history", async () => {

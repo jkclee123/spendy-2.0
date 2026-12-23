@@ -8,18 +8,19 @@ import { formatCurrency } from "@/lib/currency";
 import type { AnnualCategoryTotal, ChartOverview } from "@/lib/services/aggregates";
 import AnnualPlot from "./AnnualPlot";
 
-const categoryTypes = ["expense", "income"] as const;
-type CategoryType = (typeof categoryTypes)[number];
-
-function exclusionKey(type: CategoryType, categoryId: string | null) {
-  return `${type}:${categoryId ?? ""}`;
+function exclusionKey(categoryId: string | null) {
+  return `expense:${categoryId ?? ""}`;
 }
 
 function readExclusions(storageKey: string) {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(storageKey) ?? "[]");
     if (Array.isArray(stored)) {
-      return new Set(stored.filter((value): value is string => typeof value === "string"));
+      return new Set(
+        stored.filter(
+          (value): value is string => typeof value === "string" && value.startsWith("expense:")
+        )
+      );
     }
   } catch {
     // Chart settings are optional when storage is unavailable.
@@ -32,22 +33,30 @@ function byYear(
   current: ChartOverview["current"],
   excluded: ReadonlySet<string>
 ) {
-  const totals = new Map<number, Record<CategoryType, number>>();
+  const totals = new Map<number, { expense: number; includedExpense: number; income: number }>();
   let firstYear = current.year;
   for (const { category_id, type, year, total } of annual) {
     firstYear = Math.min(firstYear, year);
-    if (excluded.has(exclusionKey(type, category_id))) continue;
-    const yearTotals = totals.get(year) ?? { expense: 0, income: 0 };
+    const yearTotals = totals.get(year) ?? { expense: 0, includedExpense: 0, income: 0 };
     yearTotals[type] += total;
+    if (type === "expense" && !excluded.has(exclusionKey(category_id))) {
+      yearTotals.includedExpense += total;
+    }
     totals.set(year, yearTotals);
   }
 
   return Array.from({ length: current.year - firstYear + 1 }, (_, index) => {
     const year = firstYear + index;
-    const { expense, income } = totals.get(year) ?? { expense: 0, income: 0 };
+    const { expense, includedExpense, income } = totals.get(year) ?? {
+      expense: 0,
+      includedExpense: 0,
+      income: 0,
+    };
+    const months = year === current.year ? current.month + 1 : 12;
     return {
       year,
-      averageExpense: expense / (year === current.year ? current.month + 1 : 12),
+      averageExpense: includedExpense / months,
+      unfilteredAverageExpense: expense / months,
       netIncome: income - expense,
     };
   });
@@ -103,18 +112,14 @@ function AnnualHistory({
   const selected = data.find((row) => row.year === selectedYear) ?? latest;
 
   const categoryIds = useMemo(() => {
-    const ids: Record<CategoryType, Set<string | null>> = {
-      expense: new Set(),
-      income: new Set(),
-    };
-    const historical = new Set(annual.map((row) => exclusionKey(row.type, row.category_id)));
+    const ids = new Set<string | null>();
     for (const category of categories) {
-      if (category.is_active || historical.has(exclusionKey(category.type, category.id))) {
-        ids[category.type].add(category.id);
-      }
+      if (category.type === "expense" && category.is_active) ids.add(category.id);
     }
-    for (const row of annual) ids[row.type].add(row.category_id);
-    return ids;
+    for (const row of annual) {
+      if (row.type === "expense") ids.add(row.category_id);
+    }
+    return [...ids];
   }, [annual, categories]);
   const categoryById = useMemo(
     () => new Map(categories.map((category) => [category.id, category])),
@@ -194,40 +199,41 @@ function AnnualHistory({
             {t("annual.clearExclusions")}
           </button>
           {isLoading && <LoadingSpinner size="sm" />}
-          {!isLoading &&
-            categoryTypes.map((type) => (
-              <fieldset key={type}>
-                <legend className="text-sm font-semibold">{t(`annual.${type}Categories`)}</legend>
-                {[...categoryIds[type]].map((categoryId) => {
-                  const key = exclusionKey(type, categoryId);
-                  const category = categoryId === null ? undefined : categoryById.get(categoryId);
-                  const name =
-                    lang === "zh-HK"
-                      ? category?.zh_name || category?.en_name
-                      : category?.en_name || category?.zh_name;
-                  return (
-                    <label
-                      key={key}
-                      className="flex min-h-9 cursor-pointer items-center gap-2 text-sm"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={excluded.has(key)}
-                        className="h-4 w-4 shrink-0"
-                        onChange={(event) => {
-                          const next = new Set(excluded);
-                          if (event.target.checked) next.add(key);
-                          else next.delete(key);
-                          saveExclusions(next);
-                        }}
-                      />
-                      {category?.emoji && <span aria-hidden="true">{category.emoji}</span>}
+          {!isLoading && (
+            <fieldset className="min-w-0">
+              <legend className="text-sm font-semibold">{t("annual.expenseCategories")}</legend>
+              {categoryIds.map((categoryId) => {
+                const key = exclusionKey(categoryId);
+                const category = categoryId === null ? undefined : categoryById.get(categoryId);
+                const name =
+                  lang === "zh-HK"
+                    ? category?.zh_name || category?.en_name
+                    : category?.en_name || category?.zh_name;
+                return (
+                  <label
+                    key={key}
+                    className="flex min-h-9 cursor-pointer items-center gap-2 text-sm"
+                  >
+                    {category?.emoji && <span aria-hidden="true">{category.emoji}</span>}
+                    <span className="min-w-0 flex-1 break-words">
                       {name || t(categoryId === null ? "uncategorized" : "unnamed")}
-                    </label>
-                  );
-                })}
-              </fieldset>
-            ))}
+                    </span>
+                    <input
+                      type="checkbox"
+                      checked={excluded.has(key)}
+                      className="h-4 w-4 shrink-0"
+                      onChange={(event) => {
+                        const next = new Set(excluded);
+                        if (event.target.checked) next.add(key);
+                        else next.delete(key);
+                        saveExclusions(next);
+                      }}
+                    />
+                  </label>
+                );
+              })}
+            </fieldset>
+          )}
         </div>
       </div>
       <AnnualPlot

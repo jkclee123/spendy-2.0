@@ -41,7 +41,6 @@
       "excludeCategories": "排除類別（{{count}}）",
       "clearExclusions": "清除排除項目",
       "expenseCategories": "支出類別",
-      "incomeCategories": "收入類別",
       "empty": "未有交易記錄。"
     },
     "monthNavigation": {

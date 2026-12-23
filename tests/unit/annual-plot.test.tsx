@@ -7,9 +7,9 @@ import AnnualPlot from "@/components/charts/AnnualPlot";
 afterEach(cleanup);
 
 const data = [
-  { year: 2026, averageExpense: 2_000, netIncome: 4_000 },
-  { year: 2024, averageExpense: 1_000, netIncome: -4_000 },
-  { year: 2025, averageExpense: 3_000, netIncome: 0 },
+  { year: 2026, averageExpense: 2_000, unfilteredAverageExpense: 2_000, netIncome: 4_000 },
+  { year: 2024, averageExpense: 1_000, unfilteredAverageExpense: 1_000, netIncome: -4_000 },
+  { year: 2025, averageExpense: 3_000, unfilteredAverageExpense: 3_000, netIncome: 0 },
 ];
 
 function setup(years = data) {
@@ -58,8 +58,12 @@ it("orders years, plots both series on one signed scale and keeps the currency a
 });
 
 it("sizes the scroll strip for five years on mobile and preserves it on a filter update", () => {
-  const years = Array.from({ length: 8 }, (_, index) => ({ ...data[0], year: 2019 + index }));
-  const { viewport, update, onSelect } = setup(years);
+  const years = Array.from({ length: 8 }, (_, index) => ({
+    ...data[0],
+    netIncome: 50,
+    year: 2019 + index,
+  }));
+  const { viewport, update, onSelect, plot } = setup(years);
   const content = viewport.firstElementChild as HTMLElement;
   expect(viewport.classList.contains("overflow-x-auto")).toBe(true);
   expect(viewport.classList.contains("[--annual-visible-years:5]")).toBe(true);
@@ -68,7 +72,12 @@ it("sizes the scroll strip for five years on mobile and preserves it on a filter
   expect(viewport.closest("[data-no-page-swipe]")).toBeTruthy();
   viewport.scrollLeft = -90;
   fireEvent.scroll(viewport);
-  update({ data: years.map((point) => ({ ...point, netIncome: 0 })) });
+  const points = () =>
+    [...plot.querySelectorAll("polyline")].map((line) => line.getAttribute("points"));
+  const [red, purple] = points();
+  update({ data: years.map((point) => ({ ...point, averageExpense: 0 })) });
+  expect(points()[0]).not.toBe(red);
+  expect(points()[1]).toBe(purple);
   expect(content.parentElement).toBe(viewport);
   expect(viewport.scrollLeft).toBe(-90);
   expect(onSelect).not.toHaveBeenCalled();
@@ -105,7 +114,9 @@ it("selects years by tap or keyboard button activation and ignores drags and can
 });
 
 it("shows both selected markers for a single year with zero values", () => {
-  const { axis, plot } = setup([{ year: 2026, averageExpense: 0, netIncome: 0 }]);
+  const { axis, plot } = setup([
+    { year: 2026, averageExpense: 0, unfilteredAverageExpense: 0, netIncome: 0 },
+  ]);
   const [expense, net] = plot.querySelectorAll("circle");
   expect(expense.getAttribute("cx")).toBe("50%");
   expect(net.getAttribute("cx")).toBe("50%");

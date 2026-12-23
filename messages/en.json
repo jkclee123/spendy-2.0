@@ -41,7 +41,6 @@
       "excludeCategories": "Exclude Categories ({{count}})",
       "clearExclusions": "Clear exclusions",
       "expenseCategories": "Expense categories",
-      "incomeCategories": "Income categories",
       "empty": "No transaction history to chart."
     },
     "monthNavigation": {

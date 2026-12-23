@@ -4,6 +4,7 @@ import { formatCurrency } from "@/lib/currency";
 interface AnnualPoint {
   year: number;
   averageExpense: number;
+  unfilteredAverageExpense: number;
   netIncome: number;
 }
 
@@ -31,9 +32,10 @@ const axisCurrency = new Intl.NumberFormat("en-US", {
 function getTicks(data: AnnualPoint[]) {
   let min = 0;
   let max = 0;
-  for (const { averageExpense, netIncome } of data) {
-    min = Math.min(min, averageExpense, netIncome);
-    max = Math.max(max, averageExpense, netIncome);
+  // Keep the net income line in place when expenses are filtered.
+  for (const { unfilteredAverageExpense, netIncome } of data) {
+    min = Math.min(min, unfilteredAverageExpense, netIncome);
+    max = Math.max(max, unfilteredAverageExpense, netIncome);
   }
   const roughStep = Math.max(((max - min || 1) * 1.1) / 6, 0.01);
   const magnitude = 10 ** Math.floor(Math.log10(roughStep));

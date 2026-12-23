@@ -6,7 +6,7 @@ A modern, multilingual transaction tracking application built with React 19, Vit
 
 - **Transaction Management**: Create, update, and delete expense/income records
 - **Custom Categories**: Personalized emoji-based categories with multilingual support (English/Chinese)
-- **Statistics Dashboard**: Compare monthly average expenses and total net income by year. Exclude expense or income categories and keep your selections on this device.
+- **Statistics Dashboard**: Compare monthly average expenses and total net income by year. Category exclusions affect only the expense average. Your selections are saved on this device.
 - **Multi-language Support**: i18n with English and Chinese (Hong Kong) interfaces
 - **Google OAuth**: Secure authentication via Supabase Auth
 - **PWA Support**: Progressive Web App capabilities for mobile installation
