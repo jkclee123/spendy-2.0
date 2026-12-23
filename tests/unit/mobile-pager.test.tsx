@@ -287,7 +287,7 @@ describe("mobile pager", () => {
   });
 
   it("uses the restored chart filters when Back activates a prepared preview", async () => {
-    const { flushIdle } = renderApp("/charts?trendYear=2025");
+    const { flushIdle } = renderApp("/charts?catYear=2025");
     await screen.findByRole("heading", { name: "Charts page" });
     fireEvent.click(nav().getByRole("link", { name: "transactions" }));
     await screen.findByRole("heading", { name: "Transactions" });
@@ -298,10 +298,9 @@ describe("mobile pager", () => {
 
     window.history.back();
     await screen.findByRole("heading", { name: "Charts page" });
-    expect(loadOverview).toHaveBeenCalledExactlyOnceWith(
-      "preview-test",
-      expect.objectContaining({ year: 2025 })
-    );
+    expect(loadOverview).toHaveBeenCalledExactlyOnceWith("preview-test", {
+      ratio: { kind: "year", year: 2025 },
+    });
   });
 
   it("settles a quick flick before any drag frame and discards queued paint after navigation", async () => {

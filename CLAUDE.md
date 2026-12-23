@@ -7,7 +7,7 @@ Auto-generated from all feature plans. Last updated: 2026-03-04
 - Strict TypeScript, React 19, Vite
 - Supabase (PostgreSQL, Auth, Edge Functions, Storage)
 - React Router v7, i18next, Tailwind CSS
-- Recharts, Lucide React, date-fns
+- SVG charts, Lucide React, date-fns
 - Bun 1.5.0 (unit and integration), Playwright (E2E)
 
 ## Project Structure

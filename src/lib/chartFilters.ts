@@ -20,14 +20,7 @@ export function ratioSelection(params: URLSearchParams): Selection | null {
 }
 
 export function chartFilters(params: URLSearchParams) {
-  const category = params.get("trendCat");
-  return {
-    ratio: ratioSelection(params),
-    year: validYear(params.get("trendYear")),
-    comparisonYear: validYear(params.get("trendYear2")),
-    category:
-      category && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(category) ? category : null,
-  };
+  return { ratio: ratioSelection(params) };
 }
 
 export type ChartFilters = ReturnType<typeof chartFilters>;

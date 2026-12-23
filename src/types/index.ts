@@ -88,34 +88,6 @@ export interface NameAggregation {
 }
 
 /**
- * Aggregated monthly data for histogram
- */
-export interface MonthlyAggregation {
-  month: string; // Format: "YYYY-MM"
-  total: number;
-  count: number;
-}
-
-/**
- * Aggregated income/expense data for a single month
- */
-export interface MonthlyIncomeExpenseData {
-  month: number; // 1-12
-  income: number;
-  income_count: number;
-  expense: number;
-  expense_count: number;
-}
-
-/**
- * Aggregated yearly income and expense data for trend chart
- */
-export interface YearlyIncomeExpenseAggregation {
-  year: number;
-  months: MonthlyIncomeExpenseData[];
-}
-
-/**
  * Request payload for creating a transaction via external API
  */
 export interface CreateTransactionRequest {

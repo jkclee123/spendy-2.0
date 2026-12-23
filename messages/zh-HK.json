@@ -30,26 +30,19 @@
     "uncategorized": "未分類",
     "unnamed": "未命名",
     "allTime": "全時間",
-    "incomeExpenseTrend": "收支趨勢",
-    "income": "收入",
-    "expense": "支出",
     "netIncome": "淨收入",
-    "cumulativeNetIncome": "累計淨收入",
-    "year1": "年份 1",
-    "year2": "年份 2",
-    "year2Optional": "年份 2",
-    "metric": "指標",
-    "allMetrics": "全部",
-    "average": "平均",
-    "noData": "本年沒有資料",
     "noDataForPeriod": "{{period}} 沒有資料",
-    "categoryFilter": {
-      "all": "所有類別"
-    },
-    "yearNavigation": {
-      "previousYear": "上一年",
-      "nextYear": "下一年",
-      "selectYear": "選擇年份"
+    "annual": {
+      "title": "歷年支出與淨收入",
+      "averageExpense": "月均支出",
+      "netIncome": "年度淨收入",
+      "yearToDate": "{{year}}（年初至今）",
+      "selectedYear": "所選年份",
+      "excludeCategories": "排除類別（{{count}}）",
+      "clearExclusions": "清除排除項目",
+      "expenseCategories": "支出類別",
+      "incomeCategories": "收入類別",
+      "empty": "未有交易記錄。"
     },
     "monthNavigation": {
       "previousMonth": "上一期",

@@ -16,8 +16,8 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/auth", () => ({ useAuth: () => ({ user: { id: "user" } }) }));
 vi.mock("@/hooks/useLanguage", () => ({ useLanguage: () => ({ lang: mocks.lang }) }));
-vi.mock("@/components/charts/TrendChart", () => ({
-  IncomeExpenseTrendChart: () => <div>Trend</div>,
+vi.mock("@/components/charts/AnnualChart", () => ({
+  AnnualChart: () => null,
 }));
 vi.mock("@/lib/services/aggregates", () => ({
   getExpensesByCategory: mocks.expense,
@@ -100,21 +100,15 @@ describe("merged ratio card", () => {
     expect(net.querySelector("p:last-child")!.className).toBe("text-2xl font-bold text-purple-400");
     expect(mocks.overview).toHaveBeenCalledExactlyOnceWith("user", {
       ratio: null,
-      year: null,
-      comparisonYear: null,
-      category: null,
     });
     expect(mocks.expense).not.toHaveBeenCalled();
     expect(mocks.income).not.toHaveBeenCalled();
   });
   it("shares month, year and all-time selection and arrows while preserving unrelated URL params", async () => {
-    renderChart("?catMonth=2026-01&trendYear=2025");
+    renderChart("?catMonth=2026-01&keep=yes");
     await screen.findByText("Total Income");
     expect(mocks.overview).toHaveBeenCalledExactlyOnceWith("user", {
       ratio: { kind: "month", year: 2026, month: 0 },
-      year: 2025,
-      comparisonYear: null,
-      category: null,
     });
     fireEvent.click(screen.getByRole("button", { name: "Previous period" }));
     await expectRange(2025, 12, 2025, 12);
@@ -131,7 +125,7 @@ describe("merged ratio card", () => {
     await expectRange(2025, 1, 2025, 12);
     fireEvent.change(screen.getByRole("combobox"), { target: { value: "all-time" } });
     await expectRange(2025, 12, 2026, 2);
-    expect(screen.getByTestId("location").textContent).toBe("?trendYear=2025&catAllTime=1");
+    expect(screen.getByTestId("location").textContent).toBe("?keep=yes&catAllTime=1");
     expect(screen.getByRole("link", { name: /Salary/ }).getAttribute("href")).toBe(
       "/transactions?type=income&category=salary"
     );

@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { useAuth } from "@/lib/auth";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { RatioChart } from "@/components/charts/RatioChart";
-import { IncomeExpenseTrendChart } from "@/components/charts/TrendChart";
+import { AnnualChart } from "@/components/charts/AnnualChart";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { useChartOverview } from "@/hooks/useChartData";
 
@@ -39,10 +39,10 @@ function AccountCharts({ userId }: { userId: string }) {
           </Card>
           <Card>
             <CardHeader>
-              <CardTitle>{t("incomeExpenseTrend")}</CardTitle>
+              <CardTitle>{t("annual.title")}</CardTitle>
             </CardHeader>
             <CardContent>
-              <IncomeExpenseTrendChart userId={userId} overview={overview} />
+              <AnnualChart userId={userId} overview={overview} />
             </CardContent>
           </Card>
         </>

@@ -1,21 +1,6 @@
 import type { ChartFilters } from "@/lib/chartFilters";
 import { supabase } from "@/lib/supabase";
-import type { CategoryAggregation, MonthlyIncomeExpenseData, NameAggregation } from "@/types";
-
-export async function getMonthlyIncomeExpenseTrend(
-  userId: string,
-  year: number,
-  categoryId?: string | null
-): Promise<MonthlyIncomeExpenseData[]> {
-  const { data, error } = await supabase.rpc("get_monthly_income_expense_trend", {
-    p_user_id: userId,
-    p_year: year,
-    p_category_id: categoryId ?? null,
-  });
-
-  if (error) throw error;
-  return (data ?? []) as MonthlyIncomeExpenseData[];
-}
+import type { CategoryAggregation, NameAggregation } from "@/types";
 
 export async function getIncomeTotal(
   userId: string,
@@ -97,37 +82,44 @@ export async function getIncomeByName(
 
 type Period = { year: number; month: number };
 
+export type AnnualCategoryTotal = {
+  year: number;
+  category_id: string | null;
+  type: "expense" | "income";
+  total: number;
+};
+
 export interface ChartOverview {
   current: Period;
   earliest: Period | null;
-  earliestTransactionDate: number | null;
-  years: number[];
   expenses: CategoryAggregation[];
   income: CategoryAggregation[];
-  trend: MonthlyIncomeExpenseData[];
-  comparison: MonthlyIncomeExpenseData[];
+  annual: AnnualCategoryTotal[] | null;
 }
+
+type ChartOverviewResponse = Omit<ChartOverview, "annual"> & {
+  annual?: (Omit<AnnualCategoryTotal, "total"> & { total: number | string })[];
+};
 
 export async function getChartOverview(
   userId: string,
   filters: ChartFilters
 ): Promise<ChartOverview> {
-  const { ratio, year, comparisonYear, category } = filters;
+  const { ratio } = filters;
   const { data, error } = await supabase.rpc("get_chart_overview", {
     p_user_id: userId,
     p_ratio_year: ratio && ratio.kind !== "all" ? ratio.year : null,
     p_ratio_month: ratio?.kind === "month" ? ratio.month + 1 : null,
     p_all_time: ratio?.kind === "all",
-    p_trend_year: year,
-    p_comparison_year: comparisonYear,
-    p_category_id: category,
   });
   if (error) throw error;
-  const result = data as ChartOverview;
+  const result = data as ChartOverviewResponse;
   const toPeriod = ({ year, month }: Period) => ({ year, month: month - 1 });
   return {
     ...result,
     current: toPeriod(result.current),
     earliest: result.earliest && toPeriod(result.earliest),
+    // A client can update before the SQL migration. Keep the ratio card usable.
+    annual: result.annual?.map((row) => ({ ...row, total: Number(row.total) })) ?? null,
   };
 }

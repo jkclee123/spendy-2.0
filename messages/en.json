@@ -30,26 +30,19 @@
     "uncategorized": "Uncategorized",
     "unnamed": "Unnamed",
     "allTime": "All Time",
-    "incomeExpenseTrend": "Income Expense Trend",
-    "income": "Income",
-    "expense": "Expense",
     "netIncome": "Net Income",
-    "cumulativeNetIncome": "Cumulative Net Income",
-    "year1": "Year 1",
-    "year2": "Year 2",
-    "year2Optional": "Year 2 (optional)",
-    "metric": "Metric",
-    "allMetrics": "All",
-    "average": "Average",
-    "noData": "No data for this year",
     "noDataForPeriod": "No data for {{period}}",
-    "categoryFilter": {
-      "all": "All Category"
-    },
-    "yearNavigation": {
-      "previousYear": "Previous year",
-      "nextYear": "Next year",
-      "selectYear": "Select year"
+    "annual": {
+      "title": "Expenses and Net Income by Year",
+      "averageExpense": "Monthly Average Expenses",
+      "netIncome": "Annual Net Income",
+      "yearToDate": "{{year}} (Year to Date)",
+      "selectedYear": "Selected year",
+      "excludeCategories": "Exclude Categories ({{count}})",
+      "clearExclusions": "Clear exclusions",
+      "expenseCategories": "Expense categories",
+      "incomeCategories": "Income categories",
+      "empty": "No transaction history to chart."
     },
     "monthNavigation": {
       "previousMonth": "Previous period",

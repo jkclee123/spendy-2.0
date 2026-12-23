@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect } from "vitest";
+import type { ChartOverview } from "@/lib/services/aggregates";
 import { postgresTest as it } from "./postgres";
 
 it("enforces RLS, rate limits and transaction summary integrity in PostgreSQL", async () => {
@@ -168,18 +169,22 @@ it("enforces RLS, rate limits and transaction summary integrity in PostgreSQL", 
       SELECT user_id,year,month,category_id,type,amount,count,created_at FROM public.aggregates;`);
     migrate("020_transaction_integrity.sql");
     migrate("021_chart_overview.sql");
+    migrate("022_annual_chart_overview.sql");
     expect(() => run(`SELECT public.get_chart_overview('${other}');`)).toThrow();
     expect(() => sql(`SET ROLE anon; SELECT public.get_chart_overview('${user}');`)).toThrow();
+    expect(() => sql(service + `SELECT public.get_chart_overview('${user}');`)).toThrow();
+    expect(
+      sql(`SELECT
+        to_regprocedure('public.get_chart_overview(uuid,integer,integer,boolean,integer,integer,uuid)') IS NULL,
+        to_regprocedure('public.get_monthly_income_expense_trend(uuid,integer,uuid)') IS NULL,
+        to_regprocedure('public.list_transaction_years(uuid)') IS NULL;`)
+    ).toBe("t|t|t");
     const overview = (args = "") =>
-      JSON.parse(run(`SELECT public.get_chart_overview('${user}'${args});`)!);
-    expect(overview(", 2026, 1, false, 2026, 2025")).toMatchObject({
+      JSON.parse(run(`SELECT public.get_chart_overview('${user}'${args});`)!) as ChartOverview;
+    expect(overview(", 2026, 1")).toMatchObject({
       earliest: { year: 2026, month: 1 },
-      years: [2026],
-      earliestTransactionDate: 1769889600000,
       expenses: [{ total: 8, category_id: null }],
       income: [],
-      trend: [{ month: 1, expense: 8 }],
-      comparison: [],
     });
     expect(run(`SELECT month,amount,count FROM public.aggregates WHERE user_id='${user}';`)).toBe(
       "1|8|1"
@@ -221,18 +226,12 @@ it("enforces RLS, rate limits and transaction summary integrity in PostgreSQL", 
     ).toBe("2|50|5");
     run(`SELECT public.delete_transaction('${newId}','${user}',0);`);
     expect(run(`SELECT public.get_income_total('${user}',2026,2,2026,2);`)).toBe("40");
-    expect(run(`SELECT public.list_transaction_years('${user}');`)).toBe("2026");
-    const february = overview(", 2026, 2, false, 2026, 2026");
-    expect(february).toMatchObject({
+    expect(overview(", 2026, 2")).toMatchObject({
       earliest: { year: 2026, month: 2 },
-      years: [2026],
       expenses: [{ total: 8 }],
       income: [{ total: 40 }],
-      trend: [{ month: 2, expense: 8, income: 40 }],
     });
-    expect(february.comparison).toEqual(february.trend);
-    expect(overview(", 2026, NULL, false, 2026, NULL, '" + category + "'").trend).toEqual([]);
-    expect(overview(", NULL, NULL, true").expenses).toEqual(february.expenses);
+    expect(overview(", 2026").expenses).toEqual(overview(", 2026, 2").expenses);
     const shortcutSql = `${service}SELECT public.create_shortcut_transaction('${user}',5,'Tea','New category');`;
     await Promise.all(Array.from({ length: 3 }, () => concurrentSql(shortcutSql)));
     expect(
@@ -247,15 +246,54 @@ it("enforces RLS, rate limits and transaction summary integrity in PostgreSQL", 
       )
     ).toBe("23|4");
     run(`DELETE FROM public.transactions WHERE user_id='${user}';`);
-    expect(overview()).toMatchObject({
+    const { current, ...empty } = overview();
+    expect(empty).toEqual({
       earliest: null,
-      earliestTransactionDate: null,
-      years: [],
       expenses: [],
       income: [],
-      trend: [],
-      comparison: [],
+      annual: [],
     });
+
+    const ownCategory = "00000000-0000-0000-0000-000000000004";
+    const { year, month } = current;
+    const nextYear = month === 12 ? year + 1 : year;
+    const nextMonth = (month % 12) + 1;
+    const [currentMonth, allTime] = JSON.parse(
+      sql(`BEGIN;
+        INSERT INTO public.user_categories(id,user_id,emoji,en_name,type,created_at)
+        VALUES ('${ownCategory}','${user}','$','Pay','income',1);
+        INSERT INTO public.aggregates(user_id,year,month,category_id,type,amount,count,created_at)
+        VALUES
+          ('${user}',${year - 1},1,NULL,'expense',2.25,1,1),
+          ('${user}',${year - 1},12,NULL,'expense',5.5,1,1),
+          ('${user}',${year},${month},NULL,'expense',11,1,1),
+          ('${user}',${year},${month},NULL,'income',13,1,1),
+          ('${user}',${year},${month},'${ownCategory}','income',17,1,1),
+          ('${user}',${nextYear},${nextMonth},NULL,'expense',19,1,1),
+          ('${user}',${year + 1},12,NULL,'expense',23,1,1),
+          ('${other}',${year},${month},'${category}','income',29,1,1);
+        ${auth}
+        SELECT jsonb_build_array(
+          public.get_chart_overview('${user}'),
+          public.get_chart_overview('${user}',NULL,NULL,true)
+        );
+        ROLLBACK;`)
+        .split("\n")
+        .at(-2)!
+    ) as [ChartOverview, ChartOverview];
+    expect(currentMonth).toMatchObject({
+      current: { year, month },
+      earliest: { year: year - 1, month: 1 },
+      expenses: [{ total: 11 }],
+      annual: [
+        { year: year - 1, category_id: null, type: "expense", total: 7.75 },
+        { year, category_id: null, type: "expense", total: 11 },
+        { year, category_id: ownCategory, type: "income", total: 17 },
+        { year, category_id: null, type: "income", total: 13 },
+      ],
+    });
+    expect(allTime.annual).toEqual(currentMonth.annual);
+    expect(allTime.expenses).toMatchObject([{ total: 18.75 }]);
     expect(
       run(`SELECT earliest_transaction_date IS NULL FROM public.users WHERE id='${user}';`)
     ).toBe("t");

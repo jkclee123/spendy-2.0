@@ -6,7 +6,7 @@ A modern, multilingual transaction tracking application built with React 19, Vit
 
 - **Transaction Management**: Create, update, and delete expense/income records
 - **Custom Categories**: Personalized emoji-based categories with multilingual support (English/Chinese)
-- **Statistics Dashboard**: Visual analytics with charts showing spending patterns
+- **Statistics Dashboard**: Compare monthly average expenses and total net income by year. Exclude expense or income categories and keep your selections on this device.
 - **Multi-language Support**: i18n with English and Chinese (Hong Kong) interfaces
 - **Google OAuth**: Secure authentication via Supabase Auth
 - **PWA Support**: Progressive Web App capabilities for mobile installation
@@ -23,7 +23,7 @@ A modern, multilingual transaction tracking application built with React 19, Vit
 - **Authentication**: Supabase Auth with Google OAuth
 - **Routing**: [React Router v7](https://reactrouter.com/)
 - **Styling**: [Tailwind CSS 3.4+](https://tailwindcss.com/)
-- **Charts**: [Recharts](https://recharts.org/)
+- **Charts**: React and SVG
 - **Icons**: [Lucide React](https://lucide.dev/)
 - **i18n**: [i18next](https://www.i18next.com/) + react-i18next
 - **Testing**: [Bun](https://bun.com/docs/test) (unit and integration), [Playwright](https://playwright.dev/) (e2e)
@@ -118,7 +118,7 @@ The [weekly update](.github/workflows/bun-update.yml) waits three days after a p
 ├── public/                # Static assets & PWA files
 └── src/
     ├── components/
-    │   ├── charts/        # Recharts components
+    │   ├── charts/        # Category breakdown and yearly chart
     │   ├── layout/        # Layout wrappers
     │   ├── navigation/    # Navigation bar
     │   ├── settings/      # Settings page components
@@ -218,6 +218,8 @@ bash scripts/supabase-cloud.sh deploy
 ```
 
 `check` is read-only. `deploy` publishes only `create-transaction` to production and does not apply database migrations.
+
+Coordinate the yearly chart release with migration `022_annual_chart_overview.sql`. It changes the arguments and response of `get_chart_overview` and removes the monthly trend functions. The previous charts page and the new one require different versions of this function.
 
 Transaction notifications require migration `019_push_subscriptions.sql` and three Edge Function secrets: `WEB_PUSH_PUBLIC_KEY`, `WEB_PUSH_PRIVATE_KEY`, and `WEB_PUSH_SUBJECT`. Generate a VAPID key pair once per project and use an HTTPS contact URL or a `mailto:` address as the subject. Spendy fetches the public key from `GET /functions/v1/create-transaction/push-config`.
 

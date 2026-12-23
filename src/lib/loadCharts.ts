@@ -4,5 +4,4 @@ export function loadChartsPage() {
 
 export function preloadCharts() {
   void loadChartsPage().catch(() => {});
-  void import("@/components/charts/TrendPlot").catch(() => {});
 }
