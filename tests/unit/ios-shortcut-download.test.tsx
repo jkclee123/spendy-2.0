@@ -12,7 +12,7 @@ import zhHK from "../../messages/zh-HK.json";
 
 const shortcuts = [
   { id: "api", name: "Spendy API" },
-  { id: "wallet", name: "Spendy Wallet" },
+  { id: "octopus", name: "Spendy Octopus" },
   { id: "messages", name: "Spendy Messages" },
 ] as const;
 const filenames = shortcuts.map(({ id }) => `spendy-${id}.shortcut`).sort();
@@ -21,7 +21,7 @@ afterEach(cleanup);
 
 describe("iOS shortcut downloads", () => {
   it.each(["en", "zh-HK"])(
-    "offers the same three shortcuts with localized labels in %s",
+    "offers the three named shortcuts with localized labels and instructions in %s",
     async (language) => {
       const i18n = createInstance();
       await i18n.init({

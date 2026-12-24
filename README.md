@@ -196,13 +196,13 @@ This does not change the amount saved to the database.
 
 ### iOS Shortcuts Integration
 
-The Settings page includes three signed iOS Shortcuts, shared across both app languages:
+The Settings page includes three signed iOS Shortcuts, shared across both app languages.
 
-1. **Spendy API**: Install this first. Paste the API token from Settings into the empty Text action above the `apiToken` variable. This shortcut sends transaction details to Spendy.
-2. **Spendy Wallet**: Run this from your Wallet automation with the notification input. It processes the notification and calls **Spendy API**.
-3. **Spendy Messages**: Run this from your Messages automation with the notification input. It processes the notification and calls **Spendy API**.
+1. **Spendy API** (`spendy-api.shortcut`). Install this first. Paste the API token from Settings into the empty Text action above the `apiToken` variable. In the last action, replace only `pasteurlhere` in `https://pasteurlhere.supabase.co/functions/v1/create-transaction` with your Supabase project ID.
+2. **Spendy Octopus** (`spendy-octopus.shortcut`). Set up your Wallet automation to run this shortcut with the notification as input. It processes Octopus transactions and calls **Spendy API**.
+3. **Spendy Messages** (`spendy-messages.shortcut`). Set up your Messages automation to run this shortcut with the notification as input. It processes the notification and calls **Spendy API**.
 
-Keep all shortcut names unchanged: Wallet and Messages call **Spendy API** by its exact name. Only **Spendy API** needs an API token. The signed files are served from `public/shortcuts/`; the Wallet and Messages buttons use locally hosted Apple app icons from their App Store listings.
+Keep all shortcut names unchanged. **Spendy Octopus** and **Spendy Messages** call **Spendy API** by its exact name. Only **Spendy API** needs an API token. Settings serves the signed files from `public/shortcuts/` and uses the full shortcut names for the downloaded files. The Octopus and Messages buttons use locally hosted Wallet and Messages app icons.
 
 To receive the result of a Shortcut submission, open the installed Spendy app and turn on **Settings → Transaction notifications**. Notifications show the category, amount, and name if supplied, in that order. Failed submissions also show the reason. On iPhone and iPad, add Spendy to the Home Screen and open it there before enabling notifications.
 

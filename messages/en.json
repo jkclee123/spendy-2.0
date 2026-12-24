@@ -126,14 +126,14 @@
     },
     "iosShortcut": {
       "title": "iPhone Shortcuts",
-      "description": "Install Spendy API first, then set up iPhone automations to run Spendy Wallet or Spendy Messages with the notification input. Keep all shortcut names unchanged.",
+      "description": "Install Spendy API first. Set up your Wallet automation to run Spendy Octopus and your Messages automation to run Spendy Messages. Pass the notification as input and keep all shortcut names unchanged.",
       "api": {
         "downloadButton": "Download Spendy API Shortcut",
-        "description": "Required: Paste your API token from above into the empty Text action above apiToken in Spendy API. Only this shortcut needs your token."
+        "description": "In Spendy API, paste your API token into the empty Text action above apiToken. In the final URL, replace only pasteurlhere with your Supabase project ID."
       },
-      "wallet": {
-        "downloadButton": "Download Wallet Shortcut",
-        "description": "Processes Wallet notifications and passes the transaction details to Spendy API."
+      "octopus": {
+        "downloadButton": "Download Octopus Shortcut",
+        "description": "Processes Octopus transaction notifications from Wallet and passes the transaction details to Spendy API."
       },
       "messages": {
         "downloadButton": "Download Messages Shortcut",
