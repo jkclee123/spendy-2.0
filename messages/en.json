@@ -135,7 +135,7 @@
       "description": "Install Spendy API first. Set up your Wallet automation to run Spendy Octopus and your Messages automation to run Spendy Messages. Pass the notification as input and keep all shortcut names unchanged.",
       "api": {
         "downloadButton": "Download Spendy API Shortcut",
-        "description": "In Spendy API, paste your API token into the empty Text action above apiToken. Copy the API URL below and replace the entire URL in the shortcut’s final action.",
+        "description": "In Spendy API, paste your API token into the empty Text action above apiToken. Copy the API URL below and paste it into the empty Text action above endpoint.",
         "copyUrl": "Copy API URL",
         "copied": "API URL copied",
         "copyError": "Could not copy the API URL."

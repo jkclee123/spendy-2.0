@@ -175,7 +175,7 @@ The Worker verifies the session and allowlist for each app request, scopes datab
 
 In Settings download the three signed Shortcuts. Keep their names unchanged.
 
-1. Install **Spendy API**. Paste your token in the blank Text action above `apiToken`. Use **Copy API URL** to replace the entire URL in the last action. The default `spendy.invalid` address is intentionally inactive.
+1. Install **Spendy API**. Paste your token in the blank Text action above `apiToken`. Tap **Copy API URL** in Settings and paste the URL into the blank Text action above `endpoint`.
 2. Run **Spendy Octopus** from your Wallet automation with the notification as input.
 3. Run **Spendy Messages** from your Messages automation with the notification as input.
 
