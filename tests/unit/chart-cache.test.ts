@@ -5,8 +5,8 @@ import { getChartOverview } from "@/lib/services/aggregates";
 import { createTransaction } from "@/lib/services/transactions";
 import { deactivateCategory } from "@/lib/services/categories";
 
-const { rpc, from } = vi.hoisted(() => ({ rpc: vi.fn(), from: vi.fn() }));
-vi.mock("@/lib/supabase", () => ({ supabase: { rpc, from } }));
+const { apiAction } = vi.hoisted(() => ({ apiAction: vi.fn() }));
+vi.mock("@/lib/api", () => ({ apiAction }));
 
 afterEach(() => {
   clearChartCache();
@@ -39,7 +39,7 @@ it("isolates users and filters, expires cached data and clears all accounts on s
 
 it("invalidates chart data on successful transaction and category writes", async () => {
   await refreshChartCache("a", "ratio", async () => 15);
-  rpc.mockResolvedValue({ data: "tx", error: null });
+  apiAction.mockResolvedValue("tx");
   await createTransaction({
     userId: "a",
     amount: 4,
@@ -50,20 +50,9 @@ it("invalidates chart data on successful transaction and category writes", async
   });
   expect(readChartCache("a", "ratio")).toBeUndefined();
   await refreshChartCache("a", "overview", async () => 10);
-  const query = { update: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), error: null };
-  from.mockReturnValue(query);
+  apiAction.mockResolvedValue(null);
   await deactivateCategory("category", "a");
   expect(readChartCache("a", "overview")).toBeUndefined();
-});
-
-it("keeps the ratio data available if the annual totals are missing during rollout", async () => {
-  const data = { current: { year: 2026, month: 1 }, earliest: null, income: [], expenses: [] };
-  rpc.mockResolvedValue({ data, error: null });
-  expect(await getChartOverview("a", { ratio: null })).toEqual({
-    ...data,
-    current: { year: 2026, month: 0 },
-    annual: null,
-  });
 });
 
 it("loads annual totals and the selected ratio period in one overview request", async () => {
@@ -75,20 +64,7 @@ it("loads annual totals and the selected ratio period in one overview request", 
     { category_id: null, emoji: null, en_name: null, zh_name: null, total: 12.75, count: 1 },
   ];
   expect(filters).toEqual({ ratio: { kind: "month", year: 2025, month: 11 } });
-  rpc.mockResolvedValue({
-    data: {
-      current: { year: 2026, month: 1 },
-      earliest: { year: 2025, month: 12 },
-      expenses,
-      income: [],
-      annual: [
-        { year: 2025, category_id: null, type: "expense", total: "12.75" },
-        { year: 2026, category_id: category, type: "income", total: 25 },
-      ],
-    },
-    error: null,
-  });
-  expect(await getChartOverview("a", filters)).toEqual({
+  const overview = {
     current: { year: 2026, month: 0 },
     earliest: { year: 2025, month: 11 },
     expenses,
@@ -97,13 +73,14 @@ it("loads annual totals and the selected ratio period in one overview request", 
       { year: 2025, category_id: null, type: "expense", total: 12.75 },
       { year: 2026, category_id: category, type: "income", total: 25 },
     ],
-  });
-  expect(rpc).toHaveBeenCalledExactlyOnceWith("get_chart_overview", {
-    p_user_id: "a",
-    p_ratio_year: 2025,
-    p_ratio_month: 12,
-    p_all_time: false,
-  });
+  };
+  apiAction.mockResolvedValue(overview);
+  expect(await getChartOverview("a", filters)).toEqual(overview);
+  expect(apiAction).toHaveBeenCalledExactlyOnceWith(
+    "aggregates.getChartOverview",
+    { filters },
+    { userId: "a" }
+  );
   expect(
     chartFilters(new URLSearchParams("trendCat=broken&catMonth=2026-14&trendYear=99999999999"))
   ).toEqual({

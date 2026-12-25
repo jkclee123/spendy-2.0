@@ -1,99 +1,51 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { expect, it } from "vitest";
 
-/**
- * Integration test for API token flow
- *
- * This test verifies the full user journey:
- * 1. User generates API token (via settings page)
- * 2. User copies token
- * 3. External API call succeeds with token
- * 4. Transaction appears in records list
- *
- * Note: This is a simplified integration test that mocks Convex calls.
- * For full end-to-end testing, use Playwright e2e tests.
- */
-describe("API Token Integration Flow", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
+import type { Env } from "../../worker/env";
+import { integrationAction } from "../../worker/integrations";
+import { hashApiToken, importApiToken } from "../../worker/tokens";
+import { testDb } from "../d1";
 
-  it("should complete full flow: generate token → copy token → API call → transaction appears", async () => {
-    // Step 1: User generates API token (simulated)
-    const mockApiToken = "generated-api-token-12345";
-    const mockUserId = "user123";
+it("generates one token on concurrent first access and stores only its digest and ciphertext", async () => {
+  const DB = await testDb();
+  await DB.exec(
+    `INSERT INTO users (id, google_sub, email, name, created_at)
+     VALUES ('user-1', 'sub-1', 'user@example.com', 'User', 0)`
+  );
+  const env = { DB, TOKEN_ENCRYPTION_KEY: btoa("k".repeat(32)) } as Env;
+  const tokens = await Promise.all(
+    Array.from({ length: 8 }, () => integrationAction(env, "user-1", "token.get", {}))
+  );
+  const [token] = tokens;
+  if (typeof token !== "string") throw new Error("Missing API token");
+  expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  expect(tokens).toEqual(Array(8).fill(token));
 
-    // Step 2: User copies token (simulated)
-    // In real scenario, user clicks copy button in ApiTokenDisplay component
-    const copiedToken = mockApiToken;
+  const stored = await DB.prepare("SELECT token_hash, token_ciphertext FROM api_tokens").first();
+  expect(stored?.token_hash).toBe(await hashApiToken(token));
+  expect(stored?.token_ciphertext).not.toBe(token);
+  expect(JSON.stringify(stored)).not.toContain(token);
 
-    // Step 3: External API call succeeds
-    // This would be a real HTTP request in e2e tests
-    const mockApiResponse = {
-      success: true,
-      transactionId: "transaction123",
-    };
+  const wrongKey = { ...env, TOKEN_ENCRYPTION_KEY: btoa("b".repeat(32)) };
+  await expect(integrationAction(wrongKey, "user-1", "token.get", {})).rejects.toThrow();
+});
 
-    expect(copiedToken).toBe(mockApiToken);
-    expect(mockApiResponse.success).toBe(true);
-    expect(mockApiResponse.transactionId).toBeDefined();
+it("preserves the exact imported token alphabet and padding until rotated", async () => {
+  const DB = await testDb();
+  await DB.exec(
+    `INSERT INTO users (id, google_sub, email, name, created_at)
+     VALUES ('user-1', 'sub-1', 'user@example.com', 'User', 0)`
+  );
+  const env = { DB, TOKEN_ENCRYPTION_KEY: btoa("k".repeat(32)) } as Env;
+  const legacyToken = "/+_-" + "a".repeat(39) + "=";
+  await importApiToken(env, "user-1", legacyToken);
+  expect(await integrationAction(env, "user-1", "token.get", {})).toBe(legacyToken);
 
-    // Step 4: Transaction appears in records list
-    // In real scenario, this would query the transactions list
-    const mockTransaction = {
-      _id: mockApiResponse.transactionId,
-      userId: mockUserId,
-      amount: 45.5,
-      category: "category123",
-      name: "Test Transaction",
-      createdAt: Date.now(),
-    };
-
-    expect(mockTransaction._id).toBe(mockApiResponse.transactionId);
-    expect(mockTransaction.userId).toBe(mockUserId);
-    expect(mockTransaction.amount).toBeGreaterThan(0);
-  });
-
-  it("should handle token regeneration flow", async () => {
-    const oldToken = "old-token-123";
-    const newToken = "new-token-456";
-
-    // Simulate token regeneration
-    const regeneratedToken = newToken;
-
-    // Old token should be invalid
-    expect(regeneratedToken).not.toBe(oldToken);
-    expect(regeneratedToken).toBe(newToken);
-
-    // New token should work for API calls
-    const mockApiResponse = {
-      success: true,
-      transactionId: "transaction456",
-    };
-
-    expect(mockApiResponse.success).toBe(true);
-  });
-
-  it("should handle API call with auto-created category", async () => {
-    const mockUserId = "user123";
-    const categoryName = "New Category";
-
-    // API call with non-existent category
-    const mockApiResponse = {
-      success: true,
-      transactionId: "transaction789",
-    };
-
-    // Category should be auto-created
-    const mockAutoCreatedCategory = {
-      _id: "category789",
-      userId: mockUserId,
-      emoji: "❓",
-      en_name: categoryName,
-      isActive: true,
-    };
-
-    expect(mockAutoCreatedCategory.emoji).toBe("❓");
-    expect(mockAutoCreatedCategory.en_name).toBe(categoryName);
-    expect(mockApiResponse.success).toBe(true);
-  });
+  const rotated = await integrationAction(env, "user-1", "token.rotate", {});
+  expect(rotated).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  expect(rotated).not.toBe(legacyToken);
+  expect(await integrationAction(env, "user-1", "token.get", {})).toBe(rotated);
+  const saved = await DB.prepare("SELECT token_hash FROM api_tokens WHERE user_id = ?")
+    .bind("user-1")
+    .first<string>("token_hash");
+  expect(saved).toBe(await hashApiToken(String(rotated)));
 });

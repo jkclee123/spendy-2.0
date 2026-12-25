@@ -1,6 +1,6 @@
 # Spendy
 
-React PWA built with Vite, React Router, Tailwind CSS, and Supabase.
+React PWA built with Vite, React Router, Tailwind CSS, Cloudflare Workers, D1, and Durable Objects. Supabase is retained for legacy migrations and rollback.
 
 - Use strict TypeScript without explicit `any`. Use Bun 1.5.0 for formatting, linting, type checks, and tests. `@/` maps to `src/`.
 - Keep i18next translations in `messages/en.json` and `messages/zh-HK.json` in sync.
@@ -9,7 +9,7 @@ React PWA built with Vite, React Router, Tailwind CSS, and Supabase.
 - Use `bun test --parallel` for isolated tests or `bun test --isolate <path>` for a specific file. Three PostgreSQL tests require local binaries and are mandatory in CI.
 - The orchestrator always commits and pushes verified changes to `origin/main`.
 
-## Production Supabase
+## Legacy production Supabase
 
 - Check access with `bash scripts/supabase-cloud.sh check`.
 - Only when asked to deploy, run `bash scripts/supabase-cloud.sh deploy` for `create-transaction`.

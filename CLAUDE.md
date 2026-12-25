@@ -1,11 +1,9 @@
-# spendy-vite-supabase-migration Development Guidelines
-
-Auto-generated from all feature plans. Last updated: 2026-03-04
+# Spendy Development Guidelines
 
 ## Active Technologies
 
 - Strict TypeScript, React 19, Vite
-- Supabase (PostgreSQL, Auth, Edge Functions, Storage)
+- Cloudflare Workers, D1, Durable Objects, Google OAuth
 - React Router v7, i18next, Tailwind CSS
 - SVG charts, Lucide React, date-fns
 - Bun 1.5.0 (unit and integration), Playwright (E2E)
@@ -14,15 +12,17 @@ Auto-generated from all feature plans. Last updated: 2026-03-04
 
 ```text
 src/              # React SPA source
-supabase/         # Migrations + Edge Functions
+worker/           # Cloudflare application API and WebSockets
+migrations/       # D1 SQL
+supabase/         # Legacy PostgreSQL compatibility fixtures
 messages/         # i18n JSON files (en, zh-HK)
-specs/            # Feature specifications
 ```
 
 ## Commands
 
 ```bash
-bun run dev                     # Start Vite
+bun run setup                   # Local D1 and installation keys
+bun run dev                     # Build the app and start Wrangler
 bun run build                   # Full type check and production build
 bun run preview                 # Preview the production build
 bun fmt --check                 # Check formatting
@@ -43,7 +43,7 @@ bun run test:e2e                # Playwright
 
 ## Recent Changes
 
-- 005-vite-supabase-migration: Migrating from Next.js + Convex to React 19 + Vite + Supabase
+- The self-hosting and import instructions are in README.md.
 
 <!-- MANUAL ADDITIONS START -->
 <!-- MANUAL ADDITIONS END -->

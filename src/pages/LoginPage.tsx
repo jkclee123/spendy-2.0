@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import { useTranslation } from "react-i18next";
 import { useAuth } from "@/lib/auth";
 import { logError } from "@/lib/logError";
 
@@ -8,13 +9,12 @@ export function LoginPage() {
   const { signInWithGoogle, user, isLoading: authLoading, authError } = useAuth();
   const navigate = useNavigate();
 
-  // The signup trigger rejects unlisted emails, which Supabase surfaces as an
-  // error in the OAuth redirect hash rather than as a session.
-  const [redirectError] = useState(() => {
-    const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
-    return hash.has("error");
-  });
-  const isBlocked = authError === "not_allowed" || redirectError;
+  const { search } = useLocation();
+  const { t } = useTranslation("common");
+  const [signInFailed, setSignInFailed] = useState(false);
+  const redirectError = new URLSearchParams(search).get("error");
+  const isBlocked = authError === "not_allowed" || redirectError === "not_allowed";
+  const hasError = signInFailed || authError === "auth_failed" || redirectError === "auth_failed";
 
   // Redirect if already authenticated
   useEffect(() => {
@@ -25,11 +25,13 @@ export function LoginPage() {
 
   const handleGoogleSignIn = async () => {
     setIsLoading(true);
+    setSignInFailed(false);
     try {
       await signInWithGoogle();
     } catch (error) {
       logError("Sign in error:", error);
       setIsLoading(false);
+      setSignInFailed(true);
     }
   };
 
@@ -51,9 +53,9 @@ export function LoginPage() {
           </h1>
         </div>
 
-        {isBlocked && (
+        {(isBlocked || hasError) && (
           <p className="mb-6 text-center text-sm text-red-600 dark:text-red-400">
-            This account is not authorized to use Spendy.
+            {t(isBlocked ? "login.notAllowed" : "login.failed")}
           </p>
         )}
 
@@ -87,7 +89,7 @@ export function LoginPage() {
               </svg>
             )}
             <span className="font-medium">
-              {isLoading ? "Signing in..." : "Continue with Google"}
+              {t(isLoading ? "login.signingIn" : "login.continueWithGoogle")}
             </span>
           </button>
         </div>

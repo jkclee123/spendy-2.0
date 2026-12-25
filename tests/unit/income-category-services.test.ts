@@ -4,32 +4,22 @@ import { createTransaction, updateTransaction } from "@/lib/services/transaction
 import { clearCatCache, readCatCache, writeCatCache } from "@/lib/catCache";
 import type { UserCategory } from "@/types";
 
-const { client, query } = vi.hoisted(() => {
-  const query = {
-    insert: vi.fn(),
-    update: vi.fn(),
-    select: vi.fn(),
-    eq: vi.fn(),
-    single: vi.fn(),
-  };
-  return { query, client: { from: vi.fn(), rpc: vi.fn() } };
-});
-vi.mock("@/lib/supabase", () => ({ supabase: client }));
+const { apiAction } = vi.hoisted(() => ({ apiAction: vi.fn() }));
+vi.mock("@/lib/api", () => ({ apiAction }));
 
 beforeEach(() => {
   vi.resetAllMocks();
-  client.from.mockReturnValue(query);
-  for (const method of [query.insert, query.update, query.select, query.eq]) {
-    method.mockReturnValue(query);
-  }
-  query.single.mockResolvedValue({ data: { en_name: "Food", type: "income" }, error: null });
-  client.rpc.mockResolvedValue({ data: "transaction-id", error: null });
+  apiAction.mockResolvedValue("transaction-id");
 });
 
 describe("income category services", () => {
   it.each([undefined, "expense", "income"] as const)("creates category type %s", async (type) => {
     await createCategory({ userId: "user", emoji: "$", name: "Salary", currentLang: "en", type });
-    expect(query.insert).toHaveBeenCalledWith(expect.objectContaining({ type: type ?? "expense" }));
+    expect(apiAction).toHaveBeenCalledWith(
+      "categories.createCategory",
+      { type: type ?? "expense", emoji: "$", name: "Salary", currentLang: "en" },
+      { userId: "user" }
+    );
   });
 
   it("only updates the emoji and localized name, even if given a different type", async () => {
@@ -42,11 +32,15 @@ describe("income category services", () => {
       type: "expense",
     };
     await updateCategory(params);
-    expect(query.update).toHaveBeenCalledWith({ emoji: "$", en_name: "Salary" });
+    expect(apiAction).toHaveBeenCalledWith(
+      "categories.updateCategory",
+      { categoryId: "cat", emoji: "$", name: "Salary", currentLang: "en" },
+      { userId: "user" }
+    );
   });
 
   it.each(["expense", "income"] as const)(
-    "preserves %s category IDs in both RPCs",
+    "preserves %s category IDs in both actions",
     async (type) => {
       const params = {
         userId: "user",
@@ -59,13 +53,20 @@ describe("income category services", () => {
       };
       await createTransaction(params);
       await updateTransaction({ ...params, id: "tx" });
-      for (const [, payload] of client.rpc.mock.calls) {
-        expect(payload).toMatchObject({ p_category_id: "cat", p_type: type });
-      }
+      const { userId, ...payload } = params;
+      expect(apiAction).toHaveBeenNthCalledWith(1, "transactions.createTransaction", payload, {
+        userId,
+      });
+      expect(apiAction).toHaveBeenNthCalledWith(
+        2,
+        "transactions.updateTransaction",
+        { ...payload, id: "tx" },
+        { userId }
+      );
     }
   );
 
-  it("sends null when an income transaction has no category", async () => {
+  it("omits the optional category when an income transaction has no category", async () => {
     await createTransaction({
       userId: "user",
       amount: 1,
@@ -74,9 +75,10 @@ describe("income category services", () => {
       createdAt: 1,
       timezoneOffset: 0,
     });
-    expect(client.rpc).toHaveBeenCalledWith(
-      "create_transaction_from_web",
-      expect.objectContaining({ p_category_id: null })
+    expect(apiAction).toHaveBeenCalledWith(
+      "transactions.createTransaction",
+      { amount: 1, name: "", type: "income", createdAt: 1, timezoneOffset: 0 },
+      { userId: "user" }
     );
   });
 

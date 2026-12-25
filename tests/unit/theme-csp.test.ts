@@ -3,7 +3,6 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import vercel from "../../vercel.json";
 
 it("allows the system theme script under the production Content Security Policy", () => {
   const html = readFileSync(new URL("../../index.html", import.meta.url), "utf8");
@@ -15,9 +14,9 @@ it("allows the system theme script under the production Content Security Policy"
 
   // CSP hashes include the whitespace inside the script tags.
   const hash = createHash("sha256").update(script.textContent).digest("base64");
-  const policy = vercel.headers
-    .find((rule) => rule.source === "/(.*)")
-    ?.headers.find((header) => header.key === "Content-Security-Policy")?.value;
+  const policy = readFileSync("public/_headers", "utf8").match(
+    /Content-Security-Policy: (.+)/
+  )?.[1];
   const sources = policy
     ?.split(";")
     .map((directive) => directive.trim().split(/\s+/))

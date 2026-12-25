@@ -10,7 +10,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
  * 4. Next month button is disabled for current month
  * 5. Empty state displays correctly for months with no transactions
  *
- * Note: This is a simplified integration test that mocks Convex calls.
+ * Note: This is a simplified integration test that exercises month calculations independently of the browser.
  * For full end-to-end testing, use Playwright e2e tests.
  */
 describe("Charts Navigation Integration", () => {

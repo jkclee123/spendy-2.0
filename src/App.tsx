@@ -1,6 +1,7 @@
 import { Suspense, useEffect } from "react";
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { AuthProvider, ProtectedRoute, useAuth } from "@/lib/auth";
+import { DataEventsProvider } from "@/lib/DataEvents";
 import { LanguageProvider } from "@/lib/LanguageProvider";
 import { AuthenticatedClientWrapper } from "@/components/layout/AuthenticatedClientWrapper";
 import { isAuthenticatedPath } from "@/components/layout/authenticatedPages";
@@ -30,13 +31,15 @@ function AuthenticatedLayout() {
 function SessionLanguageProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   return (
-    <LanguageProvider key={user?.id ?? "guest"}>
-      {user ? (
-        <TransactionDraftProvider userId={user.id}>{children}</TransactionDraftProvider>
-      ) : (
-        children
-      )}
-    </LanguageProvider>
+    <DataEventsProvider key={user?.id ?? "guest"} userId={user?.id}>
+      <LanguageProvider>
+        {user ? (
+          <TransactionDraftProvider userId={user.id}>{children}</TransactionDraftProvider>
+        ) : (
+          children
+        )}
+      </LanguageProvider>
+    </DataEventsProvider>
   );
 }
 

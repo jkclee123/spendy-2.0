@@ -18,6 +18,12 @@
       "4": "星期四",
       "5": "星期五",
       "6": "星期六"
+    },
+    "login": {
+      "notAllowed": "此帳戶未獲授權使用 Spendy。",
+      "failed": "無法登入，請再試一次。",
+      "signingIn": "登入中...",
+      "continueWithGoogle": "使用 Google 帳戶繼續"
     }
   },
   "charts": {
@@ -129,7 +135,10 @@
       "description": "先安裝 Spendy API，再設定銀包自動化操作執行 Spendy Octopus，並設定訊息自動化操作執行 Spendy Messages。請將通知內容傳入捷徑，並保留所有捷徑名稱。",
       "api": {
         "downloadButton": "下載 Spendy API 捷徑",
-        "description": "在 Spendy API 中，將 API 密鑰貼到 apiToken 上方的空白「文字」動作。將最後一個動作的網址中的 pasteurlhere 換成你的 Supabase 專案 ID，保留網址其餘部分。"
+        "description": "在 Spendy API 中，將 API 密鑰貼到 apiToken 上方的空白「文字」動作。複製下方的 API 網址，完整取代捷徑最後一個動作中的網址。",
+        "copyUrl": "複製 API 網址",
+        "copied": "已複製 API 網址",
+        "copyError": "無法複製 API 網址。"
       },
       "octopus": {
         "downloadButton": "下載八達通捷徑",

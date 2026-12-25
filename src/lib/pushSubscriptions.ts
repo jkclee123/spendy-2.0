@@ -1,4 +1,4 @@
-import { supabase } from "@/lib/supabase";
+import { apiAction } from "@/lib/api";
 import { supportsPushNotifications } from "@/lib/pushNotifications";
 
 function pushProvider(endpoint: string) {
@@ -39,32 +39,18 @@ async function readInstallationEndpoint() {
   }
 }
 
-function subscriptionsFor(userId: string) {
-  return supabase.from("push_subscriptions").select("endpoint").eq("user_id", userId);
-}
-
-async function listEndpoints(userId: string) {
-  const endpoints: string[] = [];
-  const pageSize = 100;
-  const timeout = AbortSignal.timeout(8000);
-  let lastEndpoint: string | undefined;
-
-  do {
-    const query = subscriptionsFor(userId).order("endpoint").limit(pageSize).abortSignal(timeout);
-    const { data, error } = await (lastEndpoint ? query.gt("endpoint", lastEndpoint) : query);
-    if (error) throw error;
-    endpoints.push(...data.map(({ endpoint }) => endpoint));
-    lastEndpoint = data.length === pageSize ? data[pageSize - 1].endpoint : undefined;
-  } while (lastEndpoint);
-
-  return endpoints;
-}
-
 export async function listPushSubscriptions(userId: string): Promise<{
   current: Subscription | undefined;
   others: Subscription[];
 }> {
-  const endpoints = await listEndpoints(userId);
+  const endpoints = await apiAction<string[]>(
+    "push.list",
+    {},
+    {
+      userId,
+      signal: AbortSignal.timeout(8000),
+    }
+  );
   const subscriptions = await Promise.all(endpoints.map(describeSubscription));
   const installationEndpoint = await readInstallationEndpoint();
   return {
@@ -85,26 +71,17 @@ export async function removePushSubscription(
     return "unverified";
   }
 
-  const timeout = AbortSignal.timeout(8000);
-  const { data: current, error: verificationError } = await subscriptionsFor(userId)
-    .eq("endpoint", expectedCurrentEndpoint)
-    .abortSignal(timeout)
-    .maybeSingle();
-  if (verificationError) throw verificationError;
-  if (current?.endpoint !== expectedCurrentEndpoint) return "unverified";
+  const signal = AbortSignal.timeout(8000);
+  const endpoints = await apiAction<string[]>("push.list", {}, { userId, signal });
+  if (!endpoints.includes(expectedCurrentEndpoint)) return "unverified";
 
-  // The browser subscription can change while the account lookup is in flight.
+  // The installation can change while the account lookup is in flight.
   if ((await readInstallationEndpoint()) !== expectedCurrentEndpoint) return "unverified";
 
-  const { data, error } = await supabase
-    .from("push_subscriptions")
-    .delete()
-    .eq("user_id", userId)
-    .eq("endpoint", targetEndpoint)
-    .select("endpoint")
-    .abortSignal(timeout)
-    .maybeSingle();
-  if (error) throw error;
-  if (data?.endpoint !== targetEndpoint) throw new Error("Push subscription was not removed");
-  return "removed";
+  const removed = await apiAction<boolean>(
+    "push.remove",
+    { endpoint: targetEndpoint, currentEndpoint: expectedCurrentEndpoint },
+    { userId, signal }
+  );
+  return removed ? "removed" : "unverified";
 }

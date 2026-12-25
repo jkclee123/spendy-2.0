@@ -3,7 +3,7 @@ import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
 import { createHash } from "node:crypto";
 import path from "path";
-import vercel from "./vercel.json";
+import { readFileSync } from "node:fs";
 
 export default defineConfig({
   plugins: [
@@ -56,25 +56,16 @@ export default defineConfig({
             if (!page?.revision) throw new Error("Missing index.html precache revision");
             page.revision = createHash("sha256")
               .update(page.revision)
-              .update(JSON.stringify(vercel.headers))
+              .update(readFileSync("public/_headers"))
               .digest("hex");
             return { manifest };
           },
         ],
-        navigateFallbackDenylist: [/^\/shortcuts\//],
+        navigateFallbackDenylist: [/^\/(shortcuts|api|functions)\//],
         runtimeCaching: [],
       },
     }),
   ],
-  server: {
-    proxy: {
-      "/api/transactions/create": {
-        target: "http://localhost:54321/functions/v1/create-transaction",
-        changeOrigin: true,
-        rewrite: () => "",
-      },
-    },
-  },
   build: {
     rollupOptions: {
       output: {

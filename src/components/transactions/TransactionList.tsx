@@ -1,5 +1,4 @@
 import { usePagePreview } from "@/components/layout/PagePreviewContext";
-import { clearChartCache } from "@/lib/chartCache";
 import { useEffect, useRef, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TransactionWithCategory } from "@/types";
@@ -11,7 +10,12 @@ import { waitForSwipeExit } from "@/hooks/useSwipeGesture";
 import { useToast } from "@/components/ui/Toast";
 import * as transactionService from "@/lib/services/transactions";
 import type { TransactionCursor } from "@/lib/services/transactions";
-import { supabase } from "@/lib/supabase";
+import { useDataRefresh } from "@/lib/DataEvents";
+import {
+  clearTransactionCache,
+  readTransactionCache,
+  writeTransactionCache,
+} from "@/lib/transactionCache";
 import { formatSignedCurrency } from "@/lib/currency";
 
 interface TransactionListProps {
@@ -29,7 +33,6 @@ interface TransactionListProps {
 }
 
 const PAGE_SIZE = 20;
-const REFRESH_DEBOUNCE_MS = 500;
 
 interface Filters {
   type?: "expense" | "income";
@@ -75,40 +78,6 @@ function groupTransactionsByDate(
     grouped.get(dateKey)!.push(transaction);
   });
   return grouped;
-}
-
-function getCacheKey(userId: string): string {
-  return `spendy:txn-cache:${userId}`;
-}
-
-function readCache(userId: string): { data: TransactionWithCategory[]; hasMore: boolean } | null {
-  try {
-    const raw = localStorage.getItem(getCacheKey(userId));
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return { data: parsed.data, hasMore: parsed.hasMore };
-  } catch {
-    return null;
-  }
-}
-
-function writeCache(userId: string, data: TransactionWithCategory[], hasMore: boolean): void {
-  try {
-    localStorage.setItem(
-      getCacheKey(userId),
-      JSON.stringify({ data, hasMore, timestamp: Date.now() })
-    );
-  } catch {
-    // localStorage full — degrade silently
-  }
-}
-
-function clearCache(userId: string): void {
-  try {
-    localStorage.removeItem(getCacheKey(userId));
-  } catch {
-    // ignore
-  }
 }
 
 function hasActiveFilters(filters: Filters): boolean {
@@ -203,7 +172,11 @@ export function TransactionList({
         } else {
           loaded.current = next;
           if (cacheable)
-            writeCache(userId, next.slice(0, PAGE_SIZE), more || next.length > PAGE_SIZE);
+            writeTransactionCache(
+              userId,
+              next.slice(0, PAGE_SIZE),
+              more || next.length > PAGE_SIZE
+            );
         }
         cursor.current = after;
         setTransactions(loaded.current);
@@ -233,7 +206,7 @@ export function TransactionList({
   );
 
   useEffect(() => {
-    const cached = cacheable ? readCache(userId) : null;
+    const cached = cacheable ? readTransactionCache(userId) : null;
     if (cached) {
       loaded.current = cached.data.slice(0, PAGE_SIZE);
       setTransactions(loaded.current);
@@ -246,83 +219,17 @@ export function TransactionList({
     mounted.current = true;
     void fetchTransactions(cached?.data.length ? "refresh" : "initial");
 
-    let active = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let reconnect = false;
-    let disconnect: (() => void) | undefined;
-    const scheduleRefresh = (reconnectChannel = false) => {
-      if (!active) return;
-      reconnect ||= reconnectChannel;
-      clearTimeout(timer);
-      timer = setTimeout(() => {
-        if (reconnect) {
-          disconnect?.();
-          disconnect = subscribe();
-          reconnect = false;
-        }
-        void fetchTransactions("refresh");
-      }, REFRESH_DEBOUNCE_MS);
-    };
-    const onVisible = () => {
-      if (document.visibilityState === "visible") scheduleRefresh(true);
-    };
-    const onPageShow = (event: PageTransitionEvent) => {
-      if (event.persisted) scheduleRefresh(true);
-    };
-    const onOnline = () => scheduleRefresh(true);
-    function subscribe() {
-      let subscribed = true;
-      let dropped = false;
-      const channel = supabase
-        .channel(`transaction-revisions:${userId}:${Math.random().toString(36).slice(2)}`)
-        .on(
-          "postgres_changes",
-          {
-            event: "*",
-            schema: "public",
-            table: "transaction_revisions",
-            filter: `user_id=eq.${userId}`,
-          },
-          () => {
-            if (!subscribed) return;
-            clearCache(userId);
-            clearChartCache(userId);
-            scheduleRefresh();
-          }
-        )
-        .subscribe((status) => {
-          if (!subscribed) return;
-          if (status === "SUBSCRIBED") {
-            if (dropped && !reconnect) {
-              clearTimeout(timer);
-              void fetchTransactions("refresh");
-            }
-            dropped = false;
-          } else {
-            dropped = true;
-          }
-        });
-      return () => {
-        subscribed = false;
-        void supabase.removeChannel(channel);
-      };
-    }
-    disconnect = subscribe();
-    document.addEventListener("visibilitychange", onVisible);
-    window.addEventListener("pageshow", onPageShow);
-    window.addEventListener("online", onOnline);
     return () => {
       mounted.current = false;
-      active = false;
-      clearTimeout(timer);
       request.current?.abort();
       request.current = null;
-      disconnect?.();
-      document.removeEventListener("visibilitychange", onVisible);
-      window.removeEventListener("pageshow", onPageShow);
-      window.removeEventListener("online", onOnline);
     };
   }, [userId, cacheable, fetchTransactions, preview]);
+
+  const refreshOnEvent = useCallback(() => {
+    if (!preview) void fetchTransactions("refresh");
+  }, [fetchTransactions, preview]);
+  useDataRefresh(refreshOnEvent);
 
   // A retained list can miss changes made on another tab while realtime is offline.
   const wasInactive = useRef(false);
@@ -343,7 +250,7 @@ export function TransactionList({
 
       try {
         await transactionService.deleteTransaction({ id, userId });
-        clearCache(userId);
+        clearTransactionCache(userId);
         await exit;
         if (!mounted.current) return;
         loaded.current = loaded.current.filter((row) => row.id !== id);

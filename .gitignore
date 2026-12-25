@@ -68,3 +68,10 @@ temp/
 # Misc
 .vercel
 .turbo
+
+# Local Cloudflare state and private migration files
+.wrangler/
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+.spendy/

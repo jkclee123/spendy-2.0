@@ -18,6 +18,12 @@
       "4": "Thursday",
       "5": "Friday",
       "6": "Saturday"
+    },
+    "login": {
+      "notAllowed": "This account is not authorized to use Spendy.",
+      "failed": "Could not sign in. Please try again.",
+      "signingIn": "Signing in...",
+      "continueWithGoogle": "Continue with Google"
     }
   },
   "charts": {
@@ -129,7 +135,10 @@
       "description": "Install Spendy API first. Set up your Wallet automation to run Spendy Octopus and your Messages automation to run Spendy Messages. Pass the notification as input and keep all shortcut names unchanged.",
       "api": {
         "downloadButton": "Download Spendy API Shortcut",
-        "description": "In Spendy API, paste your API token into the empty Text action above apiToken. In the final URL, replace only pasteurlhere with your Supabase project ID."
+        "description": "In Spendy API, paste your API token into the empty Text action above apiToken. Copy the API URL below and replace the entire URL in the shortcut’s final action.",
+        "copyUrl": "Copy API URL",
+        "copied": "API URL copied",
+        "copyError": "Could not copy the API URL."
       },
       "octopus": {
         "downloadButton": "Download Octopus Shortcut",

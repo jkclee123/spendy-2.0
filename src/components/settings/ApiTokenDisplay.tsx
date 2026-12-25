@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { usePagePreview } from "@/components/layout/PagePreviewContext";
 import { useTranslation } from "react-i18next";
 import { Check, Copy, RefreshCw } from "lucide-react";
-import { supabase } from "@/lib/supabase";
+import { apiAction } from "@/lib/api";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
@@ -32,18 +32,19 @@ export function ApiTokenDisplay({ userId }: ApiTokenDisplayProps) {
   useEffect(() => {
     if (!userId || preview) return;
     const controller = new AbortController();
-    supabase
-      .from("users")
-      .select("api_token")
-      .eq("id", userId)
-      .abortSignal(controller.signal)
-      .single()
-      .then(({ data, error }) => {
+    void apiAction<string>("token.get", {}, { userId, signal: controller.signal }).then(
+      (token) => {
         if (controller.signal.aborted) return;
-        setApiToken(data?.api_token ?? null);
+        setApiToken(token);
         setLoadingToken(false);
-        if (error) showToast(t("apiToken.loadError"), "error");
-      });
+      },
+      () => {
+        if (controller.signal.aborted) return;
+        setApiToken(null);
+        setLoadingToken(false);
+        showToast(t("apiToken.loadError"), "error");
+      }
+    );
     return () => controller.abort();
   }, [userId, showToast, t, preview]);
 
@@ -66,8 +67,8 @@ export function ApiTokenDisplay({ userId }: ApiTokenDisplayProps) {
   const handleRegenerate = async () => {
     setIsRegenerating(true);
     try {
-      const { data: newToken, error } = await supabase.rpc("rotate_api_token");
-      if (error || typeof newToken !== "string") throw error ?? new Error("No token returned");
+      const newToken = await apiAction<string>("token.rotate", {}, { userId });
+      if (typeof newToken !== "string") throw new Error("No token returned");
       setApiToken(newToken);
       setCopied(false);
       setShowRegenerateModal(false);

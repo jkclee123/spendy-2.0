@@ -16,12 +16,6 @@ vi.mock("@/lib/services/transactions", () => ({
   listTransactionsPaginated: mocks.list,
   deleteTransaction: mocks.remove,
 }));
-vi.mock("@/lib/supabase", () => ({
-  supabase: {
-    channel: () => ({ on: vi.fn().mockReturnThis(), subscribe: vi.fn() }),
-    removeChannel: vi.fn(),
-  },
-}));
 vi.mock("@/components/ui/Toast", () => ({ useToast: () => ({ showToast: mocks.toast }) }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }),

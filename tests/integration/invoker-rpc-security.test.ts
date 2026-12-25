@@ -1,3 +1,4 @@
+import { prepareImport, type Snapshot } from "../../scripts/migrate";
 import { execFile, execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -301,6 +302,16 @@ it("enforces RLS, rate limits and transaction summary integrity in PostgreSQL", 
     expect(
       Number(run(`SELECT revision FROM public.transaction_revisions WHERE user_id='${user}';`))
     ).toBeGreaterThan(1);
+    // Exercise the same export as the migration CLI on the fully migrated legacy schema.
+    sql(
+      "CREATE TABLE auth.identities (user_id uuid,provider text,provider_id text); INSERT INTO auth.identities SELECT id,'google',id::text FROM auth.users;"
+    );
+    const source = JSON.parse(
+      execFileSync("psql", [...args, "-q", "-f", "scripts/export.sql"], { encoding: "utf8" })
+    ) as Snapshot;
+    expect(source.users).toHaveLength(2);
+    expect(source.transactions.length).toBeGreaterThan(0);
+    await prepareImport(source, btoa("k".repeat(32)), true);
     sql("DELETE FROM public.allowed_emails WHERE normalized_email='a@test';");
     expect(run(`SELECT count(*) FROM public.users WHERE id='${user}';`)).toBe("0");
     expect(() => run(create())).toThrow();

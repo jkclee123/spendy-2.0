@@ -9,12 +9,12 @@ import { PushNotificationSettings } from "@/components/settings/PushNotification
 import en from "../../messages/en.json";
 import zhHK from "../../messages/zh-HK.json";
 
-const { from, supportsPushNotifications } = vi.hoisted(() => ({
-  from: vi.fn(),
+const { apiAction, supportsPushNotifications } = vi.hoisted(() => ({
+  apiAction: vi.fn(),
   supportsPushNotifications: vi.fn(() => true),
 }));
 
-vi.mock("@/lib/supabase", () => ({ supabase: { from } }));
+vi.mock("@/lib/api", () => ({ apiAction }));
 vi.mock("@/lib/pushNotifications", () => ({
   supportsPushNotifications,
   getPushSettings: vi.fn().mockResolvedValue({ enabled: true }),
@@ -36,8 +36,6 @@ const getSubscription = vi.fn();
 const unsubscribe = vi.fn();
 const confirm = vi.fn();
 
-type Filters = Record<string, string>;
-
 function database() {
   const rows = new Map([
     [current, userId],
@@ -46,55 +44,21 @@ function database() {
     [lookalike, userId],
     [foreign, "other-account"],
   ]);
-  const read = vi.fn((filters: Filters) =>
-    [...rows]
-      .filter(
-        ([endpoint, owner]) =>
-          owner === filters.user_id && (!filters.endpoint || endpoint === filters.endpoint)
-      )
-      .map(([endpoint]) => ({ endpoint }))
+  const read = vi.fn((account: string) =>
+    [...rows].filter(([, owner]) => owner === account).map(([endpoint]) => endpoint)
   );
-  const deleteRows = vi.fn((filters: Filters) => {
-    const data = read(filters);
-    data.forEach(({ endpoint }) => rows.delete(endpoint));
-    return data;
+  const deleteRows = vi.fn((endpoint: string, currentEndpoint: string, account: string) => {
+    if (endpoint === currentEndpoint || rows.get(currentEndpoint) !== account) return false;
+    if (rows.get(endpoint) !== account) throw new Error("Push subscription was not removed");
+    return rows.delete(endpoint);
   });
-
-  from.mockImplementation((table: string) => {
-    expect(table).toBe("push_subscriptions");
-    const filters: Filters = {};
-    let operation = read;
-    const query = {
-      select: vi.fn((columns: string) => {
-        expect(columns).toBe("endpoint");
-        return query;
-      }),
-      eq(column: string, value: string) {
-        filters[column] = value;
-        return query;
-      },
-      order: () => query,
-      limit: () => query,
-      abortSignal: () => query,
-      delete() {
-        operation = deleteRows;
-        return query;
-      },
-      async maybeSingle() {
-        return { data: operation(filters)[0] ?? null, error: null };
-      },
-      then(
-        resolve: (result: { data: ReturnType<typeof read>; error: null }) => void,
-        reject: (error: unknown) => void
-      ) {
-        return Promise.resolve()
-          .then(() => ({ data: operation(filters), error: null }))
-          .then(resolve, reject);
-      },
-    };
-    return query;
-  });
-
+  apiAction.mockImplementation(
+    async (action: string, params: Record<string, string>, options: { userId: string }) => {
+      if (action === "push.list") return read(options.userId);
+      expect(action).toBe("push.remove");
+      return deleteRows(params.endpoint, params.currentEndpoint, options.userId);
+    }
+  );
   return { rows, read, deleteRows };
 }
 
@@ -112,14 +76,14 @@ async function openSettings(language = "en") {
       <PushNotificationSettings userId={userId} />
     </I18nextProvider>
   );
-  expect(from).not.toHaveBeenCalled();
+  expect(apiAction).not.toHaveBeenCalled();
   fireEvent.click(
     screen.getByRole("button", { name: language === "en" ? english.view : chinese.view })
   );
 }
 
 beforeEach(() => {
-  from.mockReset();
+  apiAction.mockReset();
   getSubscription.mockReset().mockResolvedValue({ endpoint: current, unsubscribe });
   confirm.mockReset().mockReturnValue(true);
   supportsPushNotifications.mockReturnValue(true);
@@ -171,7 +135,7 @@ describe("notification subscription manager", () => {
     await screen.findByText(english.removed);
     await screen.findByText(fingerprint(sibling));
     expect(screen.queryByText(fingerprint(target))).toBeNull();
-    expect(db.deleteRows).toHaveBeenCalledExactlyOnceWith({ user_id: userId, endpoint: target });
+    expect(db.deleteRows).toHaveBeenCalledExactlyOnceWith(target, current, userId);
     expect([...db.rows.keys()]).toEqual([current, sibling, lookalike, foreign]);
     expect(unsubscribe).not.toHaveBeenCalled();
   });

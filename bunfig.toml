@@ -13,10 +13,23 @@ trailingComma = "es5"
 bracketSpacing = true
 arrowParens = "always"
 endOfLine = "lf"
-ignorePatterns = ["dist/", "build/", ".next/", "coverage/", "public/sw.js", "public/workbox-*.js"]
+ignorePatterns = [
+  "tmp/",
+  ".spendy/",
+  ".wrangler/",
+  "dist/",
+  "build/",
+  ".next/",
+  "coverage/",
+  "public/sw.js",
+  "public/workbox-*.js",
+]
 
 [lint]
 ignorePatterns = [
+  "tmp/",
+  ".spendy/",
+  ".wrangler/",
   "dist/",
   "build/",
   "out/",

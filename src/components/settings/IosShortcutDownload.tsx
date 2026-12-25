@@ -1,9 +1,32 @@
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Download } from "lucide-react";
+import { Check, Copy, Download } from "lucide-react";
+import { TRANSACTION_ENDPOINT } from "@/lib/api";
+import { Button } from "@/components/ui/Button";
+import { useToast } from "@/components/ui/Toast";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/Card";
 
 export function IosShortcutDownload() {
   const { t } = useTranslation("settings");
+  const { showToast } = useToast();
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 2000);
+    return () => clearTimeout(timer);
+  }, [copied]);
+
+  async function copyShortcutUrl() {
+    try {
+      await navigator.clipboard.writeText(
+        new URL(TRANSACTION_ENDPOINT, window.location.origin).href
+      );
+      setCopied(true);
+    } catch {
+      showToast(t("iosShortcut.api.copyError"), "error");
+    }
+  }
+
   const shortcuts = [
     { id: "api", name: "Spendy API", icon: null },
     { id: "octopus", name: "Spendy Octopus", icon: "/icons/wallet.png" },
@@ -42,6 +65,14 @@ export function IosShortcutDownload() {
               <p className="text-sm text-gray-600 dark:text-gray-400">
                 {t(`iosShortcut.${id}.description`)}
               </p>
+              {id === "api" && (
+                <Button variant="outline" className="w-full" onClick={() => void copyShortcutUrl()}>
+                  {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+                  <span aria-live="polite">
+                    {t(copied ? "iosShortcut.api.copied" : "iosShortcut.api.copyUrl")}
+                  </span>
+                </Button>
+              )}
             </div>
           ))}
         </div>

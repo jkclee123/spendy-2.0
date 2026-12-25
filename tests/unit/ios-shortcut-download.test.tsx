@@ -2,11 +2,12 @@
 
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createInstance } from "i18next";
 import { I18nextProvider } from "react-i18next";
 import { IosShortcutDownload } from "@/components/settings/IosShortcutDownload";
+import { ToastProvider } from "@/components/ui/Toast";
 import en from "../../messages/en.json";
 import zhHK from "../../messages/zh-HK.json";
 
@@ -17,7 +18,10 @@ const shortcuts = [
 ] as const;
 const filenames = shortcuts.map(({ id }) => `spendy-${id}.shortcut`).sort();
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  Reflect.deleteProperty(navigator, "clipboard");
+});
 
 describe("iOS shortcut downloads", () => {
   it.each(["en", "zh-HK"])(
@@ -34,7 +38,9 @@ describe("iOS shortcut downloads", () => {
 
       render(
         <I18nextProvider i18n={i18n}>
-          <IosShortcutDownload />
+          <ToastProvider>
+            <IosShortcutDownload />
+          </ToastProvider>
         </I18nextProvider>
       );
 
@@ -48,6 +54,15 @@ describe("iOS shortcut downloads", () => {
         expect(screen.getByText(messages.settings.iosShortcut[id].description)).toBeTruthy();
       });
       expect(screen.getByText(messages.settings.iosShortcut.description)).toBeTruthy();
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+      fireEvent.click(
+        screen.getByRole("button", { name: messages.settings.iosShortcut.api.copyUrl })
+      );
+      await screen.findByRole("button", { name: messages.settings.iosShortcut.api.copied });
+      expect(writeText).toHaveBeenCalledExactlyOnceWith(
+        `${window.location.origin}/functions/v1/create-transaction`
+      );
       expect(links[0].querySelector("img")).toBeNull();
       ["wallet", "messages"].forEach((id, index) => {
         const icon = links[index + 1].querySelector("img");

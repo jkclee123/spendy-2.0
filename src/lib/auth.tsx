@@ -7,32 +7,33 @@ import {
   useMemo,
   useRef,
   useState,
-  ReactNode,
+  type ReactNode,
 } from "react";
-import { Session, User as SupabaseUser } from "@supabase/supabase-js";
-import { useNavigate, useLocation } from "react-router-dom";
-import { supabase, getCachedSession } from "@/lib/supabase";
-import { useLanguageReady } from "@/lib/LanguageProvider";
+import { Navigate, useLocation } from "react-router-dom";
+import { SESSION_EXPIRED_EVENT, setApiUser } from "@/lib/api";
 import { disablePushNotifications } from "@/lib/pushNotifications";
 
-export type AuthError = "not_allowed" | null;
+interface User {
+  id: string;
+  email: string;
+  user_metadata: { full_name?: string | null; name?: string | null; avatar_url?: string | null };
+}
+
+type AuthError = "not_allowed" | "auth_failed" | null;
+const SESSION_CHANGE_KEY = "spendy:session-change";
 
 interface AuthContextValue {
-  user: SupabaseUser | null;
-  session: Session | null;
+  user: User | null;
   isLoading: boolean;
   authError: AuthError;
-  clearAuthError: () => void;
   signInWithGoogle: () => Promise<void>;
   signOut: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue>({
   user: null,
-  session: null,
   isLoading: true,
   authError: null,
-  clearAuthError: () => {},
   signInWithGoogle: async () => {},
   signOut: async () => {},
 });
@@ -41,134 +42,154 @@ export function useAuth() {
   return useContext(AuthContext);
 }
 
-interface AuthProviderProps {
-  children: ReactNode;
+function clearAccountCaches() {
+  clearChartCache();
+  try {
+    const prefixes = ["spendy:txn-cache:", "spendy:cat-cache:", "spendy:lang-pref:"];
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const key = localStorage.key(i);
+      if (key && prefixes.some((prefix) => key.startsWith(prefix))) {
+        localStorage.removeItem(key);
+      }
+    }
+  } catch {
+    // Storage being unavailable must not prevent sign-out.
+  }
 }
 
-export function AuthProvider({ children }: AuthProviderProps) {
-  const [session, setSession] = useState<Session | null>(() => getCachedSession()?.session ?? null);
-  const [isLoading, setIsLoading] = useState(!session);
+function notifySessionChange() {
+  try {
+    localStorage.setItem(SESSION_CHANGE_KEY, String(Date.now()));
+  } catch {
+    // Session revalidation also runs when the app is resumed.
+  }
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<User | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
   const [authError, setAuthError] = useState<AuthError>(null);
-  const user = session?.user ?? null;
-  const clearingSession = useRef<Promise<void> | null>(null);
-  const previousUser = useRef(user?.id);
+  const currentUserId = useRef<string | undefined>(undefined);
+  const request = useRef<AbortController | undefined>(undefined);
+  const signingOut = useRef<Promise<void> | null>(null);
 
-  useEffect(() => {
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((event, session) => {
-      if (
-        event === "SIGNED_OUT" ||
-        (previousUser.current && previousUser.current !== session?.user.id)
-      ) {
-        clearChartCache();
-      }
-      previousUser.current = session?.user.id;
-      setSession(session);
-      setIsLoading(false);
-    });
-
-    return () => subscription.unsubscribe();
+  const applyUser = useCallback((next: User | null, error: AuthError = null) => {
+    const previous = currentUserId.current;
+    if (previous && previous !== next?.id) clearAccountCaches();
+    currentUserId.current = next?.id;
+    setApiUser(next?.id);
+    setUser(next);
+    setAuthError(error);
+    setIsLoading(false);
   }, []);
 
-  const clearAuthError = useCallback(() => setAuthError(null), []);
+  useEffect(() => {
+    async function refresh(announceChange = false) {
+      if (signingOut.current || request.current) return;
+      const controller = new AbortController();
+      request.current = controller;
+      try {
+        const response = await fetch("/api/auth/me", {
+          cache: "no-store",
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
+        });
+        const error = response.status === 403 ? "not_allowed" : null;
+        let next: User | null = null;
+        if (response.ok) {
+          const result: { user: User | null } = await response.json();
+          if (result.user !== null && (!result.user?.id || !result.user.user_metadata)) {
+            throw new Error("Invalid session response");
+          }
+          next = result.user;
+        } else if (!error && response.status !== 401) {
+          throw new Error(`Could not check session (${response.status})`);
+        }
+        if (controller.signal.aborted) return;
+        const changed = currentUserId.current !== next?.id;
+        applyUser(next, error);
+        if (changed && announceChange) notifySessionChange();
+      } catch {
+        if (!controller.signal.aborted && !currentUserId.current) {
+          setAuthError("auth_failed");
+          setIsLoading(false);
+        }
+      } finally {
+        if (request.current === controller) request.current = undefined;
+      }
+    }
+
+    const onSessionChange = (event: StorageEvent) => {
+      if (event.key !== SESSION_CHANGE_KEY) return;
+      request.current?.abort();
+      request.current = undefined;
+      void refresh();
+    };
+    const onRefresh = () => void refresh(true);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") onRefresh();
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) onRefresh();
+    };
+    void refresh(true);
+    window.addEventListener("storage", onSessionChange);
+    window.addEventListener("online", onRefresh);
+    window.addEventListener("pageshow", onPageShow);
+    window.addEventListener(SESSION_EXPIRED_EVENT, onRefresh);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      request.current?.abort();
+      request.current = undefined;
+      setApiUser(undefined);
+      window.removeEventListener("storage", onSessionChange);
+      window.removeEventListener("online", onRefresh);
+      window.removeEventListener("pageshow", onPageShow);
+      window.removeEventListener(SESSION_EXPIRED_EVENT, onRefresh);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [applyUser]);
+
   const signInWithGoogle = useCallback(async () => {
     setAuthError(null);
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: {
-        redirectTo: window.location.origin,
-      },
-    });
-    if (error) throw error;
+    window.location.assign("/api/auth/google");
   }, []);
 
-  const userId = user?.id;
-  const signOutHandler = useCallback(() => {
-    if (clearingSession.current) return clearingSession.current;
-    clearingSession.current = (async () => {
+  const signOut = useCallback(() => {
+    if (signingOut.current) return signingOut.current;
+    const userId = currentUserId.current;
+    request.current?.abort();
+    request.current = undefined;
+    signingOut.current = (async () => {
       if (userId) await disablePushNotifications(userId).catch(() => {});
-      try {
-        const prefixes = ["spendy:txn-cache:", "spendy:cat-cache:", "spendy:lang-pref:"];
-        for (let i = localStorage.length - 1; i >= 0; i--) {
-          const key = localStorage.key(i);
-          if (key && prefixes.some((prefix) => key.startsWith(prefix))) {
-            localStorage.removeItem(key);
-          }
-        }
-      } catch {
-        // Storage being unavailable must not prevent sign-out.
-      }
-      const { error } = await supabase.auth.signOut({ scope: "local" });
-      if (error) throw error;
-    })().finally(() => {
-      clearingSession.current = null;
-    });
-    return clearingSession.current;
-  }, [userId]);
-
-  useEffect(() => {
-    const email = session?.user.email;
-    if (!email) return;
-    const controller = new AbortController();
-    // Run after the auth callback returns: Supabase can hold its auth lock
-    // while calling subscribers. Actual authorization is enforced by RLS.
-    void supabase
-      .rpc("is_email_allowed", { p_email: email })
-      .abortSignal(controller.signal)
-      .then(({ data, error }) => {
-        if (controller.signal.aborted || error || data !== false) return;
-        setAuthError("not_allowed");
-        void signOutHandler().catch(() => {});
+      const response = await fetch("/api/auth/logout", {
+        method: "POST",
+        headers: userId ? { "X-Spendy-User": userId } : undefined,
+        signal: AbortSignal.timeout(8000),
       });
-    return () => controller.abort();
-  }, [session, signOutHandler]);
+      if (!response.ok && response.status !== 401 && response.status !== 403) {
+        throw new Error(`Could not sign out (${response.status})`);
+      }
+      applyUser(null);
+      notifySessionChange();
+    })().finally(() => {
+      signingOut.current = null;
+    });
+    return signingOut.current;
+  }, [applyUser]);
 
   const value = useMemo(
-    () => ({
-      user,
-      session,
-      isLoading,
-      authError,
-      clearAuthError,
-      signInWithGoogle,
-      signOut: signOutHandler,
-    }),
-    [user, session, isLoading, authError, clearAuthError, signInWithGoogle, signOutHandler]
+    () => ({ user, isLoading, authError, signInWithGoogle, signOut }),
+    [user, isLoading, authError, signInWithGoogle, signOut]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
-/**
- * ProtectedRoute component that redirects to /login if not authenticated.
- * Also signs out automatically if the authenticated user has no DB record.
- */
 export function ProtectedRoute({ children }: { children: ReactNode }) {
-  const { user, isLoading, authError, signOut } = useAuth();
-  const { userExists } = useLanguageReady();
-  const navigate = useNavigate();
+  const { user, isLoading } = useAuth();
   const location = useLocation();
 
-  useEffect(() => {
-    if (!isLoading && !user) {
-      void navigate("/login", { replace: true, state: { from: location } });
-    }
-  }, [user, isLoading, navigate, location]);
-
-  useEffect(() => {
-    if (userExists === false) {
-      void signOut().catch(() => {});
-    }
-  }, [userExists, signOut]);
-
-  if (isLoading) {
-    return null;
-  }
-
-  if (!user || userExists === false || authError === "not_allowed") {
-    return null;
-  }
-
+  if (isLoading) return null;
+  if (!user) return <Navigate to="/login" replace state={{ from: location }} />;
   return <>{children}</>;
 }

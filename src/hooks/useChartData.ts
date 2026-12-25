@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { usePagePreview } from "@/components/layout/PagePreviewContext";
+import { useDataRefresh } from "@/lib/DataEvents";
 import { readChartCache, refreshChartCache } from "@/lib/chartCache";
 import { chartFilters, type ChartFilters } from "@/lib/chartFilters";
 import { getChartOverview, type ChartOverview } from "@/lib/services/aggregates";
@@ -8,6 +9,10 @@ import { getChartOverview, type ChartOverview } from "@/lib/services/aggregates"
 export function useChartQuery<T>(userId: string, key: string | null, load: () => Promise<T>) {
   const preview = usePagePreview();
   const [attempt, setAttempt] = useState(0);
+  const refreshOnEvent = useCallback(() => {
+    if (!preview) setAttempt((n) => n + 1);
+  }, [preview]);
+  useDataRefresh(refreshOnEvent);
   const [result, setResult] = useState<{
     userId: string;
     key: string;
