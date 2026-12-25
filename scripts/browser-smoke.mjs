@@ -44,7 +44,37 @@ export async function browserSmoke({ url, secret, run }) {
       await page.getByText("Expenses and Net Income by Year", { exact: true }).first().waitFor();
       await page.getByText("Monthly Average Expenses", { exact: true }).first().waitFor();
       await page.goto(new URL("/settings", url).href);
-      await page.locator('a[href="/shortcuts/spendy-api.shortcut"]').waitFor();
+      const chinese = engine === webkit;
+      if (chinese) {
+        await page.emulateMedia({ colorScheme: "dark" });
+        await page.locator("#language-select:visible").selectOption("zh-HK");
+      }
+      const shortcutButton = page.getByRole("button", {
+        name: chinese ? "設定記帳捷徑" : "Set Up Transaction Shortcut",
+      });
+      await shortcutButton.waitFor();
+      assert.equal(await page.locator("a[download]").count(), 0);
+      await shortcutButton.click();
+      const guide = page.locator('[role="dialog"]');
+      for (const id of ["api", "octopus"]) {
+        await guide.locator(`a[href="/shortcuts/spendy-${id}.shortcut"]`).waitFor();
+      }
+      const locale = chinese ? "zh-HK" : "en";
+      const diagram = guide.locator(`img[src="/setup/${locale}/token.webp"]`);
+      await diagram.click();
+      await page.locator("dialog[open] img").evaluate((img) => img.decode());
+      await page.keyboard.press("Escape");
+      await page.locator("dialog[open]").waitFor({ state: "detached" });
+      await guide.getByRole("button", { name: "Close modal" }).click();
+      await page
+        .getByRole("button", {
+          name: chinese ? "設定銀包通知" : "Set Up Wallet Notifications",
+        })
+        .click();
+      const card = guide.locator(`img[src="/setup/${locale}/notifications.webp"]`);
+      await card.scrollIntoViewIfNeeded();
+      await card.evaluate((img) => img.decode());
+      assert.equal(await guide.locator("a[download]").count(), 0);
       assert.deepEqual(failures, []);
       process.stdout.write("Browser passed " + (device ?? "desktop Chromium") + "\n");
     } finally {

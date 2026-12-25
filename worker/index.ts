@@ -37,7 +37,7 @@ app.use("*", async (c, next) => {
   }
 });
 app.get("/shortcuts/*", async (c) => {
-  if (!/^\/shortcuts\/spendy-(api|messages|octopus)\.shortcut$/.test(c.req.path))
+  if (!/^\/shortcuts\/spendy-(api|octopus)\.shortcut$/.test(c.req.path))
     return error(404, "Not found");
   const asset = await c.env.ASSETS.fetch(c.req.raw);
   if (!asset.ok || asset.headers.get("Content-Type")?.includes("text/html"))

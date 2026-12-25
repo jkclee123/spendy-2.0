@@ -254,5 +254,5 @@ it.each([
     endpoint,
     expect.objectContaining({ method: "POST", redirect: "error" })
   );
-  expect(await integrationAction(env, userId, "push.list", {})).toEqual([]);
+  expect(await integrationAction(env, userId, "push.status", { endpoint })).toBe(false);
 });

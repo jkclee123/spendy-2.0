@@ -10,6 +10,7 @@ interface ModalProps {
   title?: string;
   children: React.ReactNode;
   size?: "sm" | "md" | "lg";
+  stickyHeader?: boolean;
 }
 
 /**
@@ -20,7 +21,14 @@ interface ModalProps {
  * - Traps focus within modal
  * - Animates in/out
  */
-export function Modal({ isOpen, onClose, title, children, size = "md" }: ModalProps) {
+export function Modal({
+  isOpen,
+  onClose,
+  title,
+  children,
+  size = "md",
+  stickyHeader = false,
+}: ModalProps) {
   const modalRef = useRef<HTMLDivElement>(null);
 
   // Handle escape key
@@ -108,7 +116,9 @@ export function Modal({ isOpen, onClose, title, children, size = "md" }: ModalPr
       >
         {/* Header */}
         {title && (
-          <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
+          <div
+            className={`flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700 ${stickyHeader ? "sticky top-0 z-10 bg-white dark:bg-gray-900" : ""}`}
+          >
             <h2 id="modal-title" className="text-lg font-semibold text-gray-900 dark:text-gray-200">
               {title}
             </h2>

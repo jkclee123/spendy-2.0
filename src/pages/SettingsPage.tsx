@@ -7,7 +7,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { LanguageSelect } from "@/components/settings/LanguageSelect";
-import { ApiTokenDisplay } from "@/components/settings/ApiTokenDisplay";
 import { IosShortcutDownload } from "@/components/settings/IosShortcutDownload";
 import { PushNotificationSettings } from "@/components/settings/PushNotificationSettings";
 import { LogOut } from "lucide-react";
@@ -77,11 +76,8 @@ export function SettingsPage() {
         </CardContent>
       </Card>
 
-      {/* API Token */}
-      <ApiTokenDisplay userId={user.id} />
-
       {/* iOS Shortcut */}
-      <IosShortcutDownload />
+      <IosShortcutDownload key={user.id} userId={user.id} />
 
       <PushNotificationSettings key={user.id} userId={user.id} />
 

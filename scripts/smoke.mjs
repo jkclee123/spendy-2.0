@@ -88,10 +88,12 @@ try {
   await run("transactions.deleteTransaction", { id: tx });
   assert.ok(revisions.length >= 2 && Math.max(...revisions) > 0, "Expected WebSocket updates");
   socket.close();
-  assert.equal(
-    (await server.fetch("/shortcuts/spendy-api.shortcut")).headers.get("content-type"),
-    "application/x-apple-shortcut"
-  );
+  for (const name of ["api", "octopus"]) {
+    const shortcut = await server.fetch(`/shortcuts/spendy-${name}.shortcut`);
+    assert.equal(shortcut.status, 200);
+    assert.equal(shortcut.headers.get("content-type"), "application/x-apple-shortcut");
+  }
+  assert.equal((await server.fetch("/shortcuts/spendy-messages.shortcut")).status, 404);
   for (const path of ["/api/missing", "/functions/missing", "/shortcuts/missing.shortcut"]) {
     assert.equal(
       (await server.fetch(path, { headers: { "Sec-Fetch-Mode": "navigate", Accept: "text/html" } }))

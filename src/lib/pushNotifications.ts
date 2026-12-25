@@ -20,8 +20,10 @@ export async function getPushSettings(userId: string): Promise<PushSettings> {
   ]);
   const subscription = await registration.pushManager.getSubscription();
   const enabled = subscription
-    ? (await apiAction<string[]>("push.list", {}, { userId, signal: timeout })).includes(
-        subscription.endpoint
+    ? await apiAction<boolean>(
+        "push.status",
+        { endpoint: subscription.endpoint },
+        { userId, signal: timeout }
       )
     : false;
 

@@ -193,17 +193,16 @@ async function pushAction(
   action: string,
   params: Record<string, unknown>
 ) {
-  if (action === "push.list") {
-    const { results } = await db
-      .prepare("SELECT endpoint FROM push_subscriptions WHERE user_id = ? ORDER BY endpoint")
-      .bind(userId)
-      .all<{ endpoint: string }>();
-    return results.map(({ endpoint }) => endpoint);
-  }
-
-  const { endpoint, currentEndpoint, p256dh, auth_key, device_language } = params;
+  const { endpoint, p256dh, auth_key, device_language } = params;
   if (typeof endpoint !== "string" || !endpoint || endpoint.length > 2048) {
     throw new Error("Invalid push endpoint");
+  }
+  if (action === "push.status") {
+    const subscription = await db
+      .prepare("SELECT 1 FROM push_subscriptions WHERE user_id = ? AND endpoint = ?")
+      .bind(userId, endpoint)
+      .first();
+    return subscription !== null;
   }
   if (action === "push.save") {
     if (
@@ -234,31 +233,13 @@ async function pushAction(
     return null;
   }
 
-  const remove = "DELETE FROM push_subscriptions WHERE user_id = ?1 AND endpoint = ?2";
-  if (currentEndpoint === undefined) {
-    const deleted = await db.prepare(remove).bind(userId, endpoint).run();
-    return deleted.meta.changes > 0;
-  }
-  if (typeof currentEndpoint !== "string" || !currentEndpoint || currentEndpoint.length > 2048) {
-    throw new Error("Invalid current push endpoint");
-  }
-  if (currentEndpoint === endpoint) return false;
-
-  const [verified, deleted] = await db.batch([
-    db
-      .prepare("SELECT endpoint FROM push_subscriptions WHERE user_id = ? AND endpoint = ?")
-      .bind(userId, currentEndpoint),
-    db
-      .prepare(
-        `${remove} AND EXISTS (
-         SELECT 1 FROM push_subscriptions WHERE user_id = ?1 AND endpoint = ?3
-       )`
-      )
-      .bind(userId, endpoint, currentEndpoint),
-  ]);
-  if (verified.results.length === 0) return false;
-  if (deleted.meta.changes === 0) throw new Error("Push subscription was not removed");
-  return true;
+  // Reject requests from the retired manager in clients that have yet to refresh.
+  if (params.currentEndpoint !== undefined) throw new Error("Invalid push removal parameters");
+  const deleted = await db
+    .prepare("DELETE FROM push_subscriptions WHERE user_id = ? AND endpoint = ?")
+    .bind(userId, endpoint)
+    .run();
+  return deleted.meta.changes > 0;
 }
 
 export async function integrationAction(
@@ -272,7 +253,7 @@ export async function integrationAction(
       return getApiToken(env, userId);
     case "token.rotate":
       return rotateApiToken(env, userId);
-    case "push.list":
+    case "push.status":
     case "push.save":
     case "push.remove":
       return pushAction(env.DB, userId, action, params);

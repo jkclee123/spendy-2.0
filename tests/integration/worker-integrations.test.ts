@@ -4,7 +4,7 @@ import type { Env } from "../../worker/env";
 import { integrationAction, shortcut } from "../../worker/integrations";
 import { testDb } from "../d1";
 
-it("scopes push subscriptions to the signed-in account and verifies the current device", async () => {
+it("scopes push status and removal to one endpoint for the signed-in account", async () => {
   const DB = await testDb();
   await DB.exec(
     `INSERT INTO users (id, google_sub, email, name, created_at) VALUES
@@ -18,7 +18,7 @@ it("scopes push subscriptions to the signed-in account and verifies the current 
     integrationAction(env, "user-2", action, params);
   const keys = { p256dh: "A".repeat(87), auth_key: "A".repeat(22), device_language: "en" };
   const currentEndpoint = "https://fcm.googleapis.com/current";
-  const endpoint = "https://web.push.apple.com/to-remove";
+  const endpoint = "https://web.push.apple.com/another-installation";
   const foreignEndpoint = "https://updates.push.services.mozilla.com/other";
 
   await own("push.save", { endpoint: currentEndpoint, ...keys });
@@ -28,17 +28,15 @@ it("scopes push subscriptions to the signed-in account and verifies the current 
   await expect(
     own("push.save", { endpoint: "https://example.com/to-remove", ...keys })
   ).rejects.toThrow();
-  expect(await own("push.list", {})).toEqual([currentEndpoint, endpoint]);
-  expect(await other("push.list", {})).toEqual([foreignEndpoint]);
-  expect(await own("push.remove", { endpoint, currentEndpoint: foreignEndpoint })).toBe(false);
-  expect(await own("push.remove", { endpoint: currentEndpoint, currentEndpoint })).toBe(false);
-  await expect(
-    own("push.remove", { endpoint: foreignEndpoint, currentEndpoint })
-  ).rejects.toThrow();
-  expect(await own("push.remove", { endpoint, currentEndpoint })).toBe(true);
+  expect(await own("push.status", { endpoint: currentEndpoint })).toBe(true);
+  expect(await own("push.status", { endpoint: foreignEndpoint })).toBe(false);
+  expect(await own("push.remove", { endpoint: foreignEndpoint })).toBe(false);
+  await expect(own("push.remove", { endpoint, currentEndpoint })).rejects.toThrow();
+  await expect(own("push.list", {})).rejects.toThrow();
   expect(await own("push.remove", { endpoint: currentEndpoint })).toBe(true);
-  expect(await own("push.list", {})).toEqual([]);
-  expect(await other("push.list", {})).toEqual([foreignEndpoint]);
+  expect(await own("push.status", { endpoint: currentEndpoint })).toBe(false);
+  expect(await own("push.status", { endpoint })).toBe(true);
+  expect(await other("push.status", { endpoint: foreignEndpoint })).toBe(true);
 });
 
 it("exposes the VAPID public key only with a complete configuration", async () => {

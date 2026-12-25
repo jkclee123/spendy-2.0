@@ -1,82 +1,150 @@
-import { useEffect, useState } from "react";
+import { useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Check, Copy, Download } from "lucide-react";
+import { Bell, Download } from "lucide-react";
 import { TRANSACTION_ENDPOINT } from "@/lib/api";
+import { ApiTokenDisplay } from "@/components/settings/ApiTokenDisplay";
+import { SetupIllustration, type SetupStepId } from "@/components/settings/SetupIllustration";
+import { ShortcutCopyField } from "@/components/settings/ShortcutCopyField";
 import { Button } from "@/components/ui/Button";
-import { useToast } from "@/components/ui/Toast";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/Card";
+import { Modal } from "@/components/ui/Modal";
 
-export function IosShortcutDownload() {
+type Guide = "shortcut" | "wallet";
+
+const walletSteps = ["wallet", "transactions", "card", "notifications"] as const;
+
+function OctopusIcon() {
+  return <img src="/icons/octopus.svg" alt="" width={24} height={24} className="size-6 shrink-0" />;
+}
+
+function DownloadLink({
+  shortcut,
+  children,
+}: {
+  shortcut: "api" | "octopus";
+  children: ReactNode;
+}) {
+  const name = shortcut === "api" ? "Spendy API" : "Spendy Octopus";
+
+  return (
+    <a
+      href={`/shortcuts/spendy-${shortcut}.shortcut`}
+      download={`${name}.shortcut`}
+      className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-gray-400 bg-white px-3 py-2 text-sm font-medium text-gray-700 transition-colors hover:border-black hover:text-black dark:border-gray-500 dark:bg-gray-800 dark:text-gray-300 dark:hover:border-gray-400 dark:hover:text-white"
+    >
+      {shortcut === "api" ? <Download className="size-4" aria-hidden="true" /> : <OctopusIcon />}
+      {children}
+    </a>
+  );
+}
+
+interface SetupStepProps {
+  step: SetupStepId;
+  children?: ReactNode;
+}
+
+function SetupStep({ step, children }: SetupStepProps) {
   const { t } = useTranslation("settings");
-  const { showToast } = useToast();
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 2000);
-    return () => clearTimeout(timer);
-  }, [copied]);
 
-  async function copyShortcutUrl() {
-    try {
-      await navigator.clipboard.writeText(
-        new URL(TRANSACTION_ENDPOINT, window.location.origin).href
-      );
-      setCopied(true);
-    } catch {
-      showToast(t("iosShortcut.api.copyError"), "error");
-    }
+  return (
+    <li className="space-y-3 marker:font-semibold marker:text-gray-900 dark:marker:text-gray-200">
+      <h3 className="font-semibold text-gray-900 dark:text-gray-200">
+        {t(`iosShortcut.steps.${step}.title`)}
+      </h3>
+      <p className="text-sm text-gray-600 dark:text-gray-400">
+        {t(`iosShortcut.steps.${step}.description`)}
+      </p>
+      {children}
+      <SetupIllustration step={step} />
+    </li>
+  );
+}
+
+export function IosShortcutDownload({ userId }: { userId: string }) {
+  const { t } = useTranslation("settings");
+  const [guide, setGuide] = useState<Guide | null>(null);
+  const [isRegenerating, setIsRegenerating] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+
+  function openGuide(event: MouseEvent<HTMLButtonElement>, nextGuide: Guide) {
+    trigger.current = event.currentTarget;
+    setGuide(nextGuide);
   }
 
-  const shortcuts = [
-    { id: "api", name: "Spendy API", icon: null },
-    { id: "octopus", name: "Spendy Octopus", icon: "/icons/wallet.png" },
-    { id: "messages", name: "Spendy Messages", icon: "/icons/messages.png" },
-  ] as const;
+  const endpoint =
+    guide === "shortcut" ? new URL(TRANSACTION_ENDPOINT, window.location.origin).href : null;
 
   return (
     <Card>
       <CardHeader>
         <CardTitle>{t("iosShortcut.title")}</CardTitle>
       </CardHeader>
-      <CardContent className="space-y-4">
-        <p className="text-sm text-gray-600 dark:text-gray-400">{t("iosShortcut.description")}</p>
-
-        <div className="space-y-4">
-          {shortcuts.map(({ id, name, icon }) => (
-            <div key={id} className="space-y-2">
-              <a
-                href={`/shortcuts/spendy-${id}.shortcut`}
-                download={`${name}.shortcut`}
-                className="inline-flex items-center justify-center gap-2 rounded-xl font-medium transition-all duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-500 px-3 py-2 text-sm min-h-[44px] w-full border border-gray-400 dark:border-gray-500 bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 hover:border-black hover:text-black dark:hover:border-gray-400 dark:hover:text-white"
-              >
-                {icon ? (
-                  <img
-                    src={icon}
-                    alt=""
-                    width={24}
-                    height={24}
-                    className="h-6 w-6 shrink-0 rounded-md object-contain"
-                  />
-                ) : (
-                  <Download className="h-4 w-4" aria-hidden="true" />
-                )}
-                {t(`iosShortcut.${id}.downloadButton`)}
-              </a>
-              <p className="text-sm text-gray-600 dark:text-gray-400">
-                {t(`iosShortcut.${id}.description`)}
-              </p>
-              {id === "api" && (
-                <Button variant="outline" className="w-full" onClick={() => void copyShortcutUrl()}>
-                  {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-                  <span aria-live="polite">
-                    {t(copied ? "iosShortcut.api.copied" : "iosShortcut.api.copyUrl")}
-                  </span>
-                </Button>
-              )}
-            </div>
-          ))}
-        </div>
+      <CardContent className="space-y-3">
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full"
+          onClick={(event) => openGuide(event, "shortcut")}
+        >
+          <OctopusIcon />
+          {t("iosShortcut.shortcutSetup")}
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full"
+          onClick={(event) => openGuide(event, "wallet")}
+        >
+          <Bell className="size-4" aria-hidden="true" />
+          {t("iosShortcut.walletSetup")}
+        </Button>
       </CardContent>
+
+      {guide && (
+        <Modal
+          isOpen
+          stickyHeader
+          onClose={() => {
+            if (isRegenerating) return;
+            setGuide(null);
+            trigger.current?.focus();
+          }}
+          title={t(guide === "shortcut" ? "iosShortcut.shortcutSetup" : "iosShortcut.walletSetup")}
+          size="lg"
+        >
+          <ol className="list-decimal space-y-6 pl-6">
+            {guide === "shortcut" ? (
+              <>
+                <SetupStep step="install">
+                  <DownloadLink shortcut="api">{t("iosShortcut.apiDownload")}</DownloadLink>
+                </SetupStep>
+                <SetupStep step="token">
+                  <ApiTokenDisplay
+                    userId={userId}
+                    isRegenerating={isRegenerating}
+                    onRegeneratingChange={setIsRegenerating}
+                  />
+                </SetupStep>
+                <SetupStep step="endpoint">
+                  <ShortcutCopyField
+                    value={endpoint}
+                    displayValue={endpoint ?? ""}
+                    copyLabel={t("iosShortcut.copyEndpoint")}
+                    successMessage={t("iosShortcut.endpointCopied")}
+                    errorMessage={t("iosShortcut.endpointCopyError")}
+                  />
+                </SetupStep>
+                <SetupStep step="octopus">
+                  <DownloadLink shortcut="octopus">{t("iosShortcut.octopusDownload")}</DownloadLink>
+                </SetupStep>
+                <SetupStep step="automation" />
+              </>
+            ) : (
+              walletSteps.map((step) => <SetupStep key={step} step={step} />)
+            )}
+          </ol>
+        </Modal>
+      )}
     </Card>
   );
 }

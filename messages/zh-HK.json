@@ -78,42 +78,11 @@
       "denied": "請在瀏覽器或裝置設定中允許 Spendy 傳送通知。",
       "loading": "正在檢查通知設定…",
       "retry": "再試一次",
-      "error": "無法更新通知設定，請再試一次。",
-      "subscriptions": {
-        "view": "管理推播訂閱",
-        "title": "通知訂閱",
-        "description": "重新安裝 Spendy 後，舊訂閱可能仍會保留。其他裝置可能仍在接收通知，移除前請在各裝置開啟此清單，核對「本機訂閱」的 ID。",
-        "current": "本機訂閱",
-        "currentUnavailable": "無法確認本機訂閱。請在已開啟通知的裝置上管理其他訂閱。",
-        "others": "其他訂閱",
-        "saved": "已儲存的訂閱",
-        "empty": "此帳戶沒有已儲存的通知訂閱。",
-        "noOthers": "沒有其他訂閱。",
-        "loading": "正在載入訂閱…",
-        "loadFailed": "無法載入訂閱，請再試一次。",
-        "retry": "再試一次",
-        "refresh": "重新整理",
-        "remove": "移除",
-        "removeNamed": "移除 {{provider}} 訂閱 {{id}}",
-        "confirm": "確定要移除 ID 為 {{id}} 的 {{provider}} 訂閱嗎？移除後，Spendy 將停止向該訂閱傳送記錄通知。",
-        "removing": "正在移除訂閱…",
-        "removed": "已移除訂閱。",
-        "unverified": "無法確認本機訂閱。請查看更新後的清單再試。",
-        "removeFailed": "無法移除訂閱。請查看更新後的清單再試。",
-        "providers": {
-          "apple": "Apple 推播",
-          "google": "Google Firebase 雲端通訊",
-          "mozilla": "Mozilla 推播",
-          "microsoft": "Microsoft 推播",
-          "unknown": "未知的推播服務"
-        }
-      }
+      "error": "無法更新通知設定，請再試一次。"
     },
     "apiToken": {
       "unavailable": "沒有可用的 API 密鑰",
       "loadError": "無法載入 API 密鑰。",
-      "title": "API 密鑰",
-      "description": "使用此密鑰透過 API 建立記錄",
       "copyToken": "複製密鑰",
       "regenerateToken": "重新產生密鑰",
       "regenerateConfirmTitle": "重新產生密鑰",
@@ -121,32 +90,56 @@
       "regenerateSuccess": "API 密鑰已成功重新產生",
       "regenerateError": "重新產生 API 密鑰失敗",
       "copySuccess": "密鑰已複製到剪貼簿",
-      "copyError": "複製密鑰失敗",
-      "usageInstructions": "使用說明",
-      "endpoint": "端點",
-      "method": "方法",
-      "headers": "標頭",
-      "exampleRequest": "範例請求",
-      "exampleResponse": "範例回應",
-      "rateLimit": "速率限制：每分鐘 60 個請求"
+      "copyError": "複製密鑰失敗"
     },
     "iosShortcut": {
       "title": "iPhone 捷徑",
-      "description": "先安裝 Spendy API，再設定銀包自動化操作執行 Spendy Octopus，並設定訊息自動化操作執行 Spendy Messages。請將通知內容傳入捷徑，並保留所有捷徑名稱。",
-      "api": {
-        "downloadButton": "下載 Spendy API 捷徑",
-        "description": "在 Spendy API 中，將 API 密鑰貼到 apiToken 上方的空白「文字」動作。複製下方的 API 網址，貼到 endpoint 上方的空白「文字」動作。",
-        "copyUrl": "複製 API 網址",
-        "copied": "已複製 API 網址",
-        "copyError": "無法複製 API 網址。"
-      },
-      "octopus": {
-        "downloadButton": "下載八達通捷徑",
-        "description": "處理銀包的八達通交易通知，並將交易資料傳送至 Spendy API。"
-      },
-      "messages": {
-        "downloadButton": "下載訊息捷徑",
-        "description": "處理訊息通知，並將交易資料傳送至 Spendy API。"
+      "shortcutSetup": "設定記帳捷徑",
+      "walletSetup": "設定銀包通知",
+      "apiDownload": "下載 Spendy API 捷徑",
+      "octopusDownload": "下載 Spendy Octopus 捷徑",
+      "copyEndpoint": "複製 API 網址",
+      "endpointCopied": "已複製 API 網址",
+      "endpointCopyError": "無法複製 API 網址。",
+      "enlarge": "放大圖片「{{title}}」",
+      "closeImage": "關閉圖片",
+      "steps": {
+        "install": {
+          "title": "安裝 Spendy API",
+          "description": "下載並開啟檔案，然後點一下「加入捷徑」。在「捷徑」App 中，點一下 Spendy API 上的「⋯」以編輯捷徑。請保留原有名稱。"
+        },
+        "token": {
+          "title": "設定 API 密鑰",
+          "description": "點一下已遮蔽的密鑰或複製圖示，然後在 Spendy API 中將密鑰貼到 apiToken 上方的空白「文字」動作。"
+        },
+        "endpoint": {
+          "title": "設定 API 網址",
+          "description": "點一下網址或複製圖示，然後在 Spendy API 中將網址貼到 endpoint 上方的空白「文字」動作，再點一下「完成」。"
+        },
+        "octopus": {
+          "title": "安裝 Spendy Octopus",
+          "description": "下載並開啟檔案，然後點一下「加入捷徑」。請保留 Spendy Octopus 這個名稱。"
+        },
+        "automation": {
+          "title": "設定自動化操作",
+          "description": "在「捷徑」App 開啟「自動化」，點一下「＋」，再選擇「交易」。選擇你的八達通和「立即執行」。加入 Spendy Octopus，並將交易傳入「捷徑輸入」。"
+        },
+        "wallet": {
+          "title": "允許銀包通知",
+          "description": "在 iPhone 前往「設定」›「通知」›「銀包」，開啟「允許通知」。"
+        },
+        "transactions": {
+          "title": "開啟交易通知",
+          "description": "開啟「銀包」App，在主畫面點一下「⋯」›「通知」›「交易」，開啟「交易」和「八達通」。如沒有這個選項，請直接到下一步。"
+        },
+        "card": {
+          "title": "開啟八達通",
+          "description": "返回「銀包」主畫面，選擇八達通，然後點一下卡右上角的「⋯」›「通知」。"
+        },
+        "notifications": {
+          "title": "開啟八達通通知",
+          "description": "在「交易」下方，確認已開啟「允許通知」。"
+        }
       }
     }
   },

@@ -78,42 +78,11 @@
       "denied": "Allow Spendy notifications in your browser or device settings.",
       "loading": "Checking notification settings…",
       "retry": "Try again",
-      "error": "Could not update notification settings. Please try again.",
-      "subscriptions": {
-        "view": "Manage subscriptions",
-        "title": "Notification subscriptions",
-        "description": "Reinstalling Spendy can leave an old subscription. To identify a subscription, open this list on that device and compare its “This installation” ID. Other subscriptions may still receive notifications.",
-        "current": "This installation",
-        "currentUnavailable": "Spendy couldn’t verify this installation’s subscription for your account. Verify it on an installation with notifications enabled to remove other subscriptions.",
-        "others": "Other subscriptions",
-        "saved": "Saved subscriptions",
-        "empty": "No notification subscriptions are saved for this account.",
-        "noOthers": "There are no other subscriptions.",
-        "loading": "Loading subscriptions…",
-        "loadFailed": "Couldn’t load subscriptions. Try again.",
-        "retry": "Try again",
-        "refresh": "Refresh",
-        "remove": "Remove",
-        "removeNamed": "Remove {{provider}} subscription {{id}}",
-        "confirm": "Remove the {{provider}} subscription with ID {{id}}? That installation will stop receiving transaction notifications.",
-        "removing": "Removing subscription…",
-        "removed": "Subscription removed.",
-        "unverified": "Spendy couldn’t verify this installation. Review the updated list before trying again.",
-        "removeFailed": "Couldn’t remove the subscription. Check the updated list and try again.",
-        "providers": {
-          "apple": "Apple Push",
-          "google": "Google Firebase Cloud Messaging",
-          "mozilla": "Mozilla Push",
-          "microsoft": "Microsoft Push",
-          "unknown": "Unknown push provider"
-        }
-      }
+      "error": "Could not update notification settings. Please try again."
     },
     "apiToken": {
       "unavailable": "No API token available",
       "loadError": "Could not load the API token.",
-      "title": "API Token",
-      "description": "Use this token to create transactions via the external API",
       "copyToken": "Copy Token",
       "regenerateToken": "Regenerate Token",
       "regenerateConfirmTitle": "Regenerate API Token?",
@@ -121,32 +90,56 @@
       "regenerateSuccess": "API token regenerated successfully",
       "regenerateError": "Failed to regenerate API token",
       "copySuccess": "Token copied to clipboard",
-      "copyError": "Failed to copy token",
-      "usageInstructions": "Usage Instructions",
-      "endpoint": "Endpoint",
-      "method": "Method",
-      "headers": "Headers",
-      "exampleRequest": "Example Request",
-      "exampleResponse": "Example Response",
-      "rateLimit": "Rate Limit: 60 requests per minute"
+      "copyError": "Failed to copy token"
     },
     "iosShortcut": {
       "title": "iPhone Shortcuts",
-      "description": "Install Spendy API first. Set up your Wallet automation to run Spendy Octopus and your Messages automation to run Spendy Messages. Pass the notification as input and keep all shortcut names unchanged.",
-      "api": {
-        "downloadButton": "Download Spendy API Shortcut",
-        "description": "In Spendy API, paste your API token into the empty Text action above apiToken. Copy the API URL below and paste it into the empty Text action above endpoint.",
-        "copyUrl": "Copy API URL",
-        "copied": "API URL copied",
-        "copyError": "Could not copy the API URL."
-      },
-      "octopus": {
-        "downloadButton": "Download Octopus Shortcut",
-        "description": "Processes Octopus transaction notifications from Wallet and passes the transaction details to Spendy API."
-      },
-      "messages": {
-        "downloadButton": "Download Messages Shortcut",
-        "description": "Processes message notifications and passes the transaction details to Spendy API."
+      "shortcutSetup": "Set Up Transaction Shortcut",
+      "walletSetup": "Set Up Wallet Notifications",
+      "apiDownload": "Download Spendy API Shortcut",
+      "octopusDownload": "Download Spendy Octopus Shortcut",
+      "copyEndpoint": "Copy API URL",
+      "endpointCopied": "API URL copied",
+      "endpointCopyError": "Could not copy the API URL.",
+      "enlarge": "Enlarge image for {{title}}",
+      "closeImage": "Close image",
+      "steps": {
+        "install": {
+          "title": "Install Spendy API",
+          "description": "Download and open the file, then tap Add Shortcut. In Shortcuts, tap the ellipsis on Spendy API to edit it. Keep the shortcut name unchanged."
+        },
+        "token": {
+          "title": "Set Up the API Token",
+          "description": "Tap the masked token or the copy icon. In Spendy API, paste the token into the blank Text action above apiToken."
+        },
+        "endpoint": {
+          "title": "Set Up the API URL",
+          "description": "Tap the URL or the copy icon. In Spendy API, paste the URL into the blank Text action above endpoint, then tap Done."
+        },
+        "octopus": {
+          "title": "Install Spendy Octopus",
+          "description": "Download and open the file, then tap Add Shortcut. Keep the name Spendy Octopus."
+        },
+        "automation": {
+          "title": "Set Up the Automation",
+          "description": "In Shortcuts, open Automation, tap +, and choose Transaction. Select your Octopus card and Run Immediately. Add Spendy Octopus and pass the transaction as its Shortcut Input."
+        },
+        "wallet": {
+          "title": "Allow Wallet Notifications",
+          "description": "On your iPhone, go to Settings › Notifications › Wallet and turn on Allow Notifications."
+        },
+        "transactions": {
+          "title": "Enable Transaction Notifications",
+          "description": "On the main screen of the Wallet app, tap … › Notifications › Transactions. Turn on Transactions and Octopus. If this menu is unavailable, continue to the next step."
+        },
+        "card": {
+          "title": "Open the Octopus Card",
+          "description": "Return to the main Wallet screen, select your Octopus card, then tap … › Notifications in the top right."
+        },
+        "notifications": {
+          "title": "Enable Octopus Card Notifications",
+          "description": "Under Transactions, check that Allow Notifications is on."
+        }
       }
     }
   },
