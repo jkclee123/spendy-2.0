@@ -14,6 +14,24 @@ Set aside about **20 minutes**. You only need a web browser on your computer. Op
 
 Already using Spendy on Supabase? [Move your data](docs/migration.md) before your first sign-in.
 
+<details>
+<summary>Want an AI agent to help?</summary>
+
+Copy this prompt into an agent that can use a browser. Keep passwords and keys out of chat.
+
+```text
+Help me set up Spendy using this guide.
+https://github.com/jkclee123/spendy-2.0#host-your-own-spendy
+
+Follow the four steps and fill in ordinary fields for me.
+Let me sign in, approve permissions, create the Google client
+and handle all keys and secrets privately. Tell me when to
+take over and wait for me to resume. Ask before deploying.
+Help me finish Google sign-in and save my first expense.
+```
+
+</details>
+
 ### 1. Set up Google sign-in
 
 1. Open [Google Auth Platform](https://console.cloud.google.com/auth/clients). Select or create a project called **Spendy**.
@@ -33,12 +51,10 @@ Already using Spendy on Supabase? [Move your data](docs/migration.md) before you
 
 ### 2. Make your private keys
 
-1. Open [Spendy setup keys on GitHub](docs/setup/spendy-keys.html). You can ignore the code. Click **↓ Download raw file** near the top right.
-2. Open `spendy-keys.html` from Downloads in your browser. Click **Generate keys**.
-3. Save all three keys in your password manager. Keep the page open for the next step.
+[Open Spendy setup keys](https://jkclee123.github.io/spendy-2.0/setup/spendy-keys.html) and click **Generate keys**. Your browser creates three keys on your computer. Save them in your password manager and keep the tab open.
 
 <details>
-<summary>What should I see when I open the file?</summary>
+<summary>What should I see?</summary>
 
 ![Spendy setup keys with the Generate keys button](docs/setup/generate-keys.png)
 

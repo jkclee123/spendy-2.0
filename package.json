@@ -62,13 +62,13 @@
         "description": "Paste the Client secret you saved when you created your Google client."
       },
       "TOKEN_ENCRYPTION_KEY": {
-        "description": "Copy TOKEN_ENCRYPTION_KEY from [Spendy setup keys](https://github.com/jkclee123/spendy-2.0/blob/main/docs/setup/spendy-keys.html). Save it for future updates."
+        "description": "Copy TOKEN_ENCRYPTION_KEY from [Spendy setup keys](https://jkclee123.github.io/spendy-2.0/setup/spendy-keys.html). Save it for future updates."
       },
       "WEB_PUSH_PUBLIC_KEY": {
-        "description": "Copy WEB_PUSH_PUBLIC_KEY from the same [Spendy setup keys](https://github.com/jkclee123/spendy-2.0/blob/main/docs/setup/spendy-keys.html) page."
+        "description": "Copy WEB_PUSH_PUBLIC_KEY from the same [Spendy setup keys](https://jkclee123.github.io/spendy-2.0/setup/spendy-keys.html) page."
       },
       "WEB_PUSH_PRIVATE_KEY": {
-        "description": "Copy WEB_PUSH_PRIVATE_KEY from the same [Spendy setup keys](https://github.com/jkclee123/spendy-2.0/blob/main/docs/setup/spendy-keys.html) page."
+        "description": "Copy WEB_PUSH_PRIVATE_KEY from the same [Spendy setup keys](https://jkclee123.github.io/spendy-2.0/setup/spendy-keys.html) page."
       },
       "WEB_PUSH_SUBJECT": {
         "description": "Type mailto: followed by your email, for example mailto:you@example.com."
