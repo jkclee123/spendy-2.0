@@ -12,7 +12,7 @@ This migration lives on the **cloudflare-d1** branch. Confirm the deployment for
 
 **Moving existing data?** Read [the import guide](#move-an-existing-supabase-installation) before signing in. The importer requires an empty target.
 
-1. Create a [Google OAuth web client](https://console.cloud.google.com/auth/clients). Configure the consent screen and add your address as a test user if the app is in testing.
+1. [Create a Google OAuth client](#set-up-google-oauth-and-cloudflare-step-by-step) and add your owner email as a test user. The illustrated instructions below cover both deployment paths.
 2. Generate private installation keys on your computer. With Bun 1.5.0 installed, run the following in a fresh directory. The setup script uses built-in modules and preserves an existing `.dev.vars`.
 
    ```sh
@@ -35,9 +35,105 @@ This migration lives on the **cloudflare-d1** branch. Confirm the deployment for
 
 Only the push settings are optional for an installation without notifications. Keep secrets in a password manager and out of Git, logs and browser build variables. Use different keys for independent installations. Optionally set `APP_ORIGIN` to your canonical HTTPS origin without a trailing slash to restrict the API to one hostname. The Worker otherwise uses the request origin.
 
+### Set up Google OAuth and Cloudflare step by step
+
+The deployment button provisions the Worker, D1 and Durable Object. For a manual deployment, follow the [Wrangler instructions](#manual-deployment-from-a-fork) below. Both paths use the same Google settings.
+
+#### 1. Select a Google Cloud project
+
+Open [Google Auth Platform](https://console.cloud.google.com/auth/clients) and select or create a project. If Google shows **Get started**, enter the app name and support email, choose **External** for a personal Gmail account, and complete the contact information and consent setup. Leave the app in **Testing** for personal use.
+
+Open **Audience → Test users → Add users**. Add the Google email you will use for `OWNER_EMAIL` and click **Save**. Add other users to both the Google test list and [Spendy's allowlist](#manage-access) when sharing a private installation.
+
+![Google Auth Platform's Test users section with the Add users button](docs/setup/oauth-audience.png)
+
+#### 2. Create a separate web client
+
+Go to **Clients → Create client**. An existing installation can keep using its own client during the migration.
+
+![Google Auth Platform Clients page with Create client](docs/setup/oauth-clients.png)
+
+Choose **Web application** and give it a recognizable name such as **Spendy Cloudflare**.
+
+![Web application selected and the client named Spendy Cloudflare](docs/setup/oauth-web.png)
+
+#### 3. Add the callback and save the credentials
+
+Under **Authorized redirect URIs**, choose **Add URI**. Replace the example hostname in the screenshot with your Worker hostname. Leave **Authorized JavaScript origins** empty. The Worker exchanges the authorization code on the server.
+
+![The Authorized redirect URIs field with a sample workers.dev callback URL](docs/setup/oauth-redirect.png)
+
+- Hosted example — `https://spendy.example.workers.dev/api/auth/callback`
+- Local development — `http://localhost:8787/api/auth/callback` on a development client
+
+If you don't know the hostname yet, create the client first, then edit it after deployment. Match the scheme, hostname, port and path exactly. Omit a trailing slash.
+
+Click **Create**. Save the client ID and client secret immediately in a password manager. Google may show the full secret only once. Use them for `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. Keep downloaded OAuth JSON files outside the repository.
+
+#### 4. Check the production Worker
+
+After deployment, open **Workers & Pages → your Worker → Settings**. Under **Runtime variables and secrets**, verify the names and that each secret says **Value encrypted**. You can use **Add variable → Secret** to supply a missing value. Save and deploy the change. Set the optional `APP_ORIGIN` only after you know your final hostname.
+
+![Cloudflare production settings showing the eight encrypted secret names without their values](docs/setup/cloudflare-secrets.png)
+
+Under **Bindings**, confirm `DB` points to your D1 database and `EVENTS` to the `UserEvents` Durable Object. An installation can have different resource names from this example.
+
+![Cloudflare production bindings for DB and EVENTS](docs/setup/cloudflare-bindings.png)
+
+#### 5. Verify sign-in
+
+Open your Worker URL and select **Continue with Google**. Choose the owner account. A fresh installation opens Transactions with no entries and two default categories. If Google reports `redirect_uri_mismatch`, compare the URI in step 3 with the exact origin in the address bar. For access errors, check both allowlists. Allow time for Google to apply client changes.
+
+![Spendy login screen with Continue with Google](docs/setup/login.png)
+
 ### Manual deployment from a fork
 
-Include the `cloudflare-d1` branch when forking, then check it out. Install Bun 1.5.0 and Node.js 24. Run `bun install --frozen-lockfile` and `bun run setup`, then fill in `.dev.vars`. Sign in with `bunx wrangler login`. Create a fresh database with `bunx wrangler d1 create spendy` and put the returned `database_id` and database name in your fork's existing `DB` entry in `wrangler.jsonc`. Choose a unique Worker name. Run `bun run build`, then `bunx wrangler secret bulk .dev.vars` and `bun run deploy`. Register your callback URL as above. Verify the account, Worker and D1 binding before running remote commands.
+Include the `cloudflare-d1` branch when forking, then check it out. Install Bun 1.5.0 and Node.js 24. This repo pins Wrangler, the Cloudflare Workers CLI.
+
+```sh
+bun install --frozen-lockfile
+bun run setup
+bunx wrangler login
+bunx wrangler whoami
+```
+
+**Create one D1 database** with `bunx wrangler d1 create spendy` or go to **Storage & databases → D1 SQLite Database → Create Database**. Skip creation if the deployment button already provisioned it.
+
+![D1 dashboard showing Create Database](docs/setup/cloudflare-d1.png)
+
+Name the database, choose the location and click **Create**. Copy the database ID. You can recover it with `bunx wrangler d1 list`.
+
+![Cloudflare form for a D1 database named spendy](docs/setup/cloudflare-create.png)
+
+**Save your target outside Git.** Create `~/.config/spendy/cloudflare/target.json` with the Cloudflare account ID from `whoami`, your database ID, the Worker name and the database name. Replace the placeholders.
+
+```json
+{
+  "account_id": "YOUR_CLOUDFLARE_ACCOUNT_ID",
+  "database_id": "YOUR_D1_DATABASE_ID",
+  "name": "spendy",
+  "database_name": "spendy"
+}
+```
+
+**First deployment.** Prepare a private production secrets file outside Git using the keys from the table above. For example, generate a fresh `.dev.vars` in a separate private directory by running `bun /absolute/path/to/spendy/scripts/setup.ts` there. Fill in the Google credentials, owner email and push contact, and save it as `~/.config/spendy/cloudflare/production.env` with owner-only permissions. Use a different file for local development.
+
+```sh
+bun run deploy:configured --dry-run
+bunx wrangler d1 migrations apply DB --remote --config .spendy/wrangler.json
+bunx wrangler deploy --config .spendy/wrangler.json --secrets-file "$HOME/.config/spendy/cloudflare/production.env"
+```
+
+The dry run builds the app, generates the ignored Wrangler configuration from your target and lists pending migrations. It does not apply them or publish code. Confirm the displayed account suffix, Worker and database before proceeding. Complete the callback and sign-in checks above.
+
+**Future deployments.** From a checkout of the version you want to publish, run the following commands. The second command applies pending D1 migrations and publishes the Worker and assets. Existing Worker secrets remain in Cloudflare.
+
+```sh
+bun run deploy:configured --dry-run
+bun run deploy:configured
+```
+
+For a repository provisioned by the deployment button, Workers Builds uses `bun run build` and `bun run deploy` with the binding in that repository. The configured command above is for CLI deployments from a computer with a saved target.
 
 ### Manage access
 

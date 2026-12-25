@@ -11,6 +11,7 @@
     "prepare": "husky",
     "setup": "bun scripts/setup.ts && wrangler d1 migrations apply DB --local",
     "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy",
+    "deploy:configured": "bun run build && bun scripts/deploy.ts",
     "test:worker": "node scripts/smoke.mjs",
     "migrate:export": "bun --env-file=.dev.vars scripts/migrate.ts export",
     "migrate:import": "bun --env-file=.dev.vars scripts/migrate.ts import",
