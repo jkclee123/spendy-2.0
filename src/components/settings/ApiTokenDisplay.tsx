@@ -89,6 +89,7 @@ export function ApiTokenDisplay({
         type="button"
         variant="outline"
         size="sm"
+        className="w-full"
         onClick={() => setShowConfirmation(!showConfirmation)}
         disabled={loadingToken || isRegenerating || preview}
         aria-expanded={showConfirmation}

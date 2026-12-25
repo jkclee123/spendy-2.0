@@ -122,12 +122,16 @@ describe("iPhone shortcut setup", () => {
     const endpoint = new URL(TRANSACTION_ENDPOINT, window.location.origin).href;
 
     fireEvent.click(maskedToken);
-    await shortcutGuide.findByText(apiToken.copySuccess);
+    expect((await screen.findByRole("alert")).textContent).toBe(apiToken.copySuccess);
+    expect(shortcutGuide.queryByText(apiToken.copySuccess)).toBeNull();
     await act(async () =>
       fireEvent.click(shortcutGuide.getByRole("button", { name: apiToken.copyToken }))
     );
     fireEvent.click(shortcutGuide.getByRole("button", { name: endpoint }));
-    await shortcutGuide.findByText(iosShortcut.endpointCopied);
+    expect(
+      (await screen.findByText(iosShortcut.endpointCopied)).closest('[role="alert"]')
+    ).toBeTruthy();
+    expect(shortcutGuide.queryByText(iosShortcut.endpointCopied)).toBeNull();
     await act(async () =>
       fireEvent.click(shortcutGuide.getByRole("button", { name: iosShortcut.copyEndpoint }))
     );
@@ -170,7 +174,7 @@ describe("iPhone shortcut setup", () => {
       expect.objectContaining({ body: JSON.stringify({ action: "token.rotate", params: {} }) })
     );
     fireEvent.click(maskedReplacement);
-    await guide.findByText(apiToken.copySuccess);
+    expect((await screen.findByText(apiToken.copySuccess)).closest('[role="alert"]')).toBeTruthy();
     expect(writeText).toHaveBeenCalledExactlyOnceWith(replacementToken);
   });
 

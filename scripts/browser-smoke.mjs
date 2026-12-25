@@ -59,6 +59,19 @@ export async function browserSmoke({ url, secret, run }) {
       for (const id of ["api", "octopus"]) {
         await guide.locator(`a[href="/shortcuts/spendy-${id}.shortcut"]`).waitFor();
       }
+      const endpoint = guide.getByRole("button", { name: /^https?:\/\// });
+      assert.equal(
+        await endpoint.evaluate((field) => getComputedStyle(field).whiteSpace),
+        "nowrap"
+      );
+      const regenerate = guide.getByRole("button", {
+        name: chinese ? "重新產生密鑰" : "Regenerate Token",
+      });
+      assert.ok(
+        await regenerate.evaluate(
+          (button) => button.offsetWidth === button.parentElement.clientWidth
+        )
+      );
       const locale = chinese ? "zh-HK" : "en";
       const diagram = guide.locator(`img[src="/setup/${locale}/token.webp"]`);
       await diagram.click();
