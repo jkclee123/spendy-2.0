@@ -14,8 +14,7 @@ Set aside about **20 minutes**. You only need a web browser on your computer. Op
 
 Already using Spendy on Supabase? [Move your data](docs/migration.md) before your first sign-in.
 
-<details>
-<summary>Want an AI agent to help?</summary>
+### Want an AI agent to help?
 
 Copy this prompt into an agent that can use a browser. Keep passwords and keys out of chat.
 
@@ -29,8 +28,6 @@ and handle all keys and secrets privately. Tell me when to
 take over and wait for me to resume. Ask before deploying.
 Help me finish Google sign-in and save my first expense.
 ```
-
-</details>
 
 ### 1. Set up Google sign-in
 
