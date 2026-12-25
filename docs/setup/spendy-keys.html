@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'sha256-2YV2+NR95M/dg045n2vyysjG94eGO+Cvk+eoGwucL8g='; style-src 'sha256-Jk4eHcfHvGyQriLu/uHEcKko0FdSIa70pwZM9o0v0fk='"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Spendy setup keys</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: system-ui, sans-serif;
+        color: #1c2c27;
+        background: #edf3ee;
+        line-height: 1.55;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        padding: clamp(1rem, 6vw, 4rem);
+      }
+
+      main {
+        max-width: 40rem;
+        margin: 0 auto;
+        padding: clamp(1.25rem, 5vw, 3rem);
+        border: 1px solid #cddcd1;
+        border-radius: 1.25rem;
+        background: #fff;
+        box-shadow: 0 1rem 3rem #204a3020;
+      }
+
+      h1,
+      h2 {
+        margin: 0;
+        line-height: 1.15;
+        letter-spacing: -0.03em;
+      }
+
+      h1 {
+        font-size: clamp(2rem, 6vw, 3rem);
+      }
+
+      h2 {
+        font-size: 1.5rem;
+      }
+
+      p {
+        margin: 0.75rem 0 0;
+      }
+
+      button,
+      input {
+        min-height: 2.75rem;
+        border-radius: 0.5rem;
+      }
+
+      button {
+        padding: 0.5rem 1rem;
+        border: 1px solid #215741;
+        background: #215741;
+        color: white;
+        font: inherit;
+        font-weight: 650;
+        cursor: pointer;
+      }
+
+      button:hover {
+        background: #174532;
+      }
+
+      button:disabled {
+        opacity: 0.6;
+        cursor: default;
+      }
+
+      :focus-visible {
+        outline: 3px solid #337258;
+        outline-offset: 3px;
+      }
+
+      #generate {
+        margin-top: 1.25rem;
+      }
+
+      #keys {
+        margin-top: 1.5rem;
+        padding-top: 1.5rem;
+        border-top: 1px solid #cddcd1;
+      }
+
+      .key {
+        margin-top: 1rem;
+      }
+
+      label,
+      input {
+        font:
+          0.875rem ui-monospace,
+          monospace;
+      }
+
+      label {
+        display: block;
+        margin-bottom: 0.375rem;
+        font-weight: 700;
+        overflow-wrap: anywhere;
+      }
+
+      .key-actions {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0.5rem;
+      }
+
+      input {
+        width: 100%;
+        padding: 0.625rem;
+        border: 1px solid #a8bcb0;
+        background: #f6faf7;
+        color: inherit;
+      }
+
+      .backup {
+        margin-top: 1.25rem;
+        padding: 0.75rem 1rem;
+        border-radius: 0.5rem;
+        background: #edf3ee;
+      }
+
+      #status:empty {
+        margin: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Spendy setup keys</h1>
+      <p>These keys protect your Shortcut token and let Spendy send notifications.</p>
+      <p>Your browser makes them offline. If you’re updating Spendy, keep your existing keys.</p>
+      <button id="generate" type="button" disabled>Generate keys</button>
+      <noscript
+        ><p>Open this file in a browser with JavaScript enabled to generate keys.</p></noscript
+      >
+
+      <section id="keys" aria-labelledby="keys-heading" hidden>
+        <h2 id="keys-heading" tabindex="-1">Your Cloudflare secrets</h2>
+        <p>Copy each value into the Cloudflare secret with the matching name.</p>
+        <div class="key">
+          <label for="TOKEN_ENCRYPTION_KEY">TOKEN_ENCRYPTION_KEY</label>
+          <div class="key-actions">
+            <input
+              id="TOKEN_ENCRYPTION_KEY"
+              type="text"
+              readonly
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+            />
+            <button
+              type="button"
+              data-copy="TOKEN_ENCRYPTION_KEY"
+              aria-label="Copy TOKEN_ENCRYPTION_KEY"
+            >
+              Copy
+            </button>
+          </div>
+        </div>
+        <div class="key">
+          <label for="WEB_PUSH_PUBLIC_KEY">WEB_PUSH_PUBLIC_KEY</label>
+          <div class="key-actions">
+            <input
+              id="WEB_PUSH_PUBLIC_KEY"
+              type="text"
+              readonly
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+            />
+            <button
+              type="button"
+              data-copy="WEB_PUSH_PUBLIC_KEY"
+              aria-label="Copy WEB_PUSH_PUBLIC_KEY"
+            >
+              Copy
+            </button>
+          </div>
+        </div>
+        <div class="key">
+          <label for="WEB_PUSH_PRIVATE_KEY">WEB_PUSH_PRIVATE_KEY</label>
+          <div class="key-actions">
+            <input
+              id="WEB_PUSH_PRIVATE_KEY"
+              type="text"
+              readonly
+              autocomplete="off"
+              autocapitalize="off"
+              spellcheck="false"
+            />
+            <button
+              type="button"
+              data-copy="WEB_PUSH_PRIVATE_KEY"
+              aria-label="Copy WEB_PUSH_PRIVATE_KEY"
+            >
+              Copy
+            </button>
+          </div>
+        </div>
+        <p class="backup">Save all three keys in your password manager for future upgrades.</p>
+      </section>
+      <p id="status" role="status"></p>
+    </main>
+    <script>
+      const generateButton = document.querySelector("#generate");
+      const keySection = document.querySelector("#keys");
+      const status = document.querySelector("#status");
+      const browserCrypto = globalThis.crypto;
+
+      function encodeBase64(bytes) {
+        return btoa(String.fromCharCode(...bytes));
+      }
+
+      function encodeBase64Url(bytes) {
+        return encodeBase64(bytes).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+      }
+
+      async function generateKeys() {
+        generateButton.disabled = true;
+        status.textContent = "Generating keys…";
+        try {
+          const pair = await browserCrypto.subtle.generateKey(
+            { name: "ECDSA", namedCurve: "P-256" },
+            true,
+            ["sign", "verify"]
+          );
+          const [rawPublicKey, privateJwk] = await Promise.all([
+            browserCrypto.subtle.exportKey("raw", pair.publicKey),
+            browserCrypto.subtle.exportKey("jwk", pair.privateKey),
+          ]);
+          const scalar = atob(privateJwk.d.replace(/-/g, "+").replace(/_/g, "/"));
+          const privateKey = new Uint8Array(32);
+          privateKey.set(
+            Uint8Array.from(scalar, (byte) => byte.charCodeAt(0)),
+            32 - scalar.length
+          );
+
+          const keys = {
+            TOKEN_ENCRYPTION_KEY: encodeBase64(browserCrypto.getRandomValues(new Uint8Array(32))),
+            WEB_PUSH_PUBLIC_KEY: encodeBase64Url(new Uint8Array(rawPublicKey)),
+            WEB_PUSH_PRIVATE_KEY: encodeBase64Url(privateKey),
+          };
+          for (const [name, value] of Object.entries(keys)) {
+            document.getElementById(name).value = value;
+          }
+          status.textContent = "";
+          generateButton.hidden = true;
+          keySection.hidden = false;
+          document.querySelector("#keys-heading").focus();
+        } catch {
+          status.textContent =
+            "Couldn’t generate keys. Try again or open this file in another browser.";
+          generateButton.disabled = false;
+        }
+      }
+
+      async function copyKey(name) {
+        const input = document.getElementById(name);
+        status.textContent = "";
+        try {
+          await navigator.clipboard.writeText(input.value);
+          status.textContent = name + " copied.";
+        } catch {
+          input.focus();
+          input.select();
+          status.textContent = "The value is selected. Use your device’s Copy command.";
+        }
+      }
+
+      if (browserCrypto?.subtle) {
+        generateButton.disabled = false;
+        generateButton.addEventListener("click", generateKeys);
+      } else {
+        status.textContent =
+          "Open this file in a current browser such as Chrome, Firefox or Safari.";
+      }
+
+      for (const button of document.querySelectorAll("[data-copy]")) {
+        button.addEventListener("click", () => void copyKey(button.dataset.copy));
+      }
+    </script>
+  </body>
+</html>
