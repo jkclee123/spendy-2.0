@@ -6,9 +6,9 @@ One Cloudflare Worker serves the React app and API. D1 stores each installation'
 
 ## Deploy your own copy
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/jkclee123/spendy-2.0/tree/cloudflare-d1)
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/jkclee123/spendy-2.0)
 
-This migration lives on the **cloudflare-d1** branch. Confirm the deployment form shows the Worker project and its D1 binding. If it selects the old default branch, follow the manual steps below using this branch.
+The deployment button uses the default `main` branch. Confirm the form shows the Spendy Worker and its D1 binding.
 
 **Moving existing data?** Read [the import guide](#move-an-existing-supabase-installation) before signing in. The importer requires an empty target.
 
@@ -16,7 +16,7 @@ This migration lives on the **cloudflare-d1** branch. Confirm the deployment for
 2. Generate private installation keys on your computer. With Bun 1.5.0 installed, run the following in a fresh directory. The setup script uses built-in modules and preserves an existing `.dev.vars`.
 
    ```sh
-   git clone --branch cloudflare-d1 https://github.com/jkclee123/spendy-2.0.git
+   git clone https://github.com/jkclee123/spendy-2.0.git
    cd spendy-2.0
    bun scripts/setup.ts
    ```
@@ -88,7 +88,7 @@ Open your Worker URL and select **Continue with Google**. Choose the owner accou
 
 ### Manual deployment from a fork
 
-Include the `cloudflare-d1` branch when forking, then check it out. Install Bun 1.5.0 and Node.js 24. This repo pins Wrangler, the Cloudflare Workers CLI.
+Clone your fork and check out `main`. Install Bun 1.5.0 and Node.js 24. This repo pins Wrangler, the Cloudflare Workers CLI.
 
 ```sh
 bun install --frozen-lockfile
@@ -207,7 +207,7 @@ The API creates an expense. It matches either language of an existing expense ca
 5. For cutover, freeze **all** writes on the old service including Shortcut requests. Securely archive the rehearsal snapshot, repeat the export, import into a fresh production database, and verify before routing traffic. Keep the old database read-only. Users sign in again and update the Shortcut URL. A new origin requires installing the PWA again and re-enabling notifications. Local preferences stay with the old origin.
 6. If verification fails, keep traffic on the original service. If writes have started on D1, freeze both sides and reconcile new or changed records before reverting. There is no dual write. Remove sensitive local copies after the backup has been secured.
 
-The legacy `supabase/` files are retained as migration fixtures and a rollback reference. The Vercel config prevents automatic publication of the migration branch and a future merge to `main` on the old host. The new app requires the Worker API.
+The legacy `supabase/` files are retained as migration fixtures and a rollback reference. The Vercel config disables automatic deployments of `main` and the migration branch on the old host. The new app requires the Worker API.
 
 ### Backups and upgrades
 
