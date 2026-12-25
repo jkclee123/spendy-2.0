@@ -53,3 +53,53 @@ jobs:
         run: |
           bunx playwright install --with-deps --only-shell chromium webkit
           bun run test:e2e
+
+  deploy:
+    needs: verify
+    if: github.ref == 'refs/heads/main' && vars.SPENDY_AUTO_DEPLOY == 'true'
+    runs-on: ubuntu-24.04
+    environment: spendy-production
+    concurrency:
+      group: spendy-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+
+      - name: Build the verified commit
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+
+      - name: Skip superseded commits and old workflow reruns
+        id: latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ "$head" == "$GITHUB_SHA" ]]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Skipping deployment because main has moved on."
+          fi
+
+      - name: Apply D1 migrations and deploy the Worker and assets
+        if: steps.latest.outputs.current == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          SPENDY_TARGET: ${{ secrets.SPENDY_TARGET }}
+        run: |
+          umask 077
+          mkdir -p "$HOME/.config/spendy/cloudflare"
+          printf '%s' "$SPENDY_TARGET" > "$HOME/.config/spendy/cloudflare/target.json"
+          jq -r '(.account_id, .database_id) | "::add-mask::" + .' <<< "$SPENDY_TARGET"
+          PATH="$GITHUB_WORKSPACE/node_modules/.bin:$PATH" bun scripts/deploy.ts

@@ -135,6 +135,16 @@ bun run deploy:configured
 
 For a repository provisioned by the deployment button, Workers Builds uses `bun run build` and `bun run deploy` with the binding in that repository. The configured command above is for CLI deployments from a computer with a saved target.
 
+### Automatic deployments from GitHub Actions
+
+For a Worker managed with the saved CLI target, you can enable deployment after CI passes on `main`. Use one deployment pipeline per Worker to avoid duplicate releases.
+
+1. Create a GitHub Actions environment named `spendy-production`. Restrict deployments to the selected branch `main`.
+2. Add two environment secrets. Set `SPENDY_TARGET` to the contents of your local `target.json` and `CLOUDFLARE_API_TOKEN` to a Cloudflare API token limited to the target account with Workers Scripts Edit and D1 Edit. Keep application secrets in Cloudflare.
+3. Set the GitHub Actions **repository variable** `SPENDY_AUTO_DEPLOY` to `true`. Push to `main` and check the **deploy** job in the CI run.
+
+The job serializes deployments, skips commits superseded on `main`, applies pending D1 migrations, and publishes the Worker and site assets. Set the variable to `false` to pause future deployments.
+
 ### Manage access
 
 Use the D1 console for your database. Addresses are trimmed and compared in lowercase. Remove an address to deny access to its sessions and Shortcut token. Removal preserves financial history. Changing `OWNER_EMAIL` after setup does not grant new access.
