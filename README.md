@@ -198,7 +198,7 @@ This does not change the amount saved to the database.
 
 The Settings page includes three signed iOS Shortcuts, shared across both app languages.
 
-1. **Spendy API** (`spendy-api.shortcut`). Install this first. Paste the API token from Settings into the empty Text action above the `apiToken` variable. In the last action, replace only `pasteurlhere` in `https://pasteurlhere.supabase.co/functions/v1/create-transaction` with your Supabase project ID.
+1. **Spendy API** (`spendy-api.shortcut`). Install this first. Paste the API token from Settings into the empty Text action above `apiToken`. Paste the full transaction URL into the empty Text action above `endpoint`. For Supabase, use `https://your-project.supabase.co/functions/v1/create-transaction` with your project ID in place of `your-project`.
 2. **Spendy Octopus** (`spendy-octopus.shortcut`). Set up your Wallet automation to run this shortcut with the notification as input. It processes Octopus transactions and calls **Spendy API**.
 3. **Spendy Messages** (`spendy-messages.shortcut`). Set up your Messages automation to run this shortcut with the notification as input. It processes the notification and calls **Spendy API**.
 

@@ -129,7 +129,7 @@
       "description": "先安裝 Spendy API，再設定銀包自動化操作執行 Spendy Octopus，並設定訊息自動化操作執行 Spendy Messages。請將通知內容傳入捷徑，並保留所有捷徑名稱。",
       "api": {
         "downloadButton": "下載 Spendy API 捷徑",
-        "description": "在 Spendy API 中，將 API 密鑰貼到 apiToken 上方的空白「文字」動作。將最後一個動作的網址中的 pasteurlhere 換成你的 Supabase 專案 ID，保留網址其餘部分。"
+        "description": "在 Spendy API 中，將 API 密鑰貼到 apiToken 上方的「文字」動作，再將 create-transaction 的完整網址貼到 endpoint 上方的「文字」動作。"
       },
       "octopus": {
         "downloadButton": "下載八達通捷徑",

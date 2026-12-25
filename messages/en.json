@@ -129,7 +129,7 @@
       "description": "Install Spendy API first. Set up your Wallet automation to run Spendy Octopus and your Messages automation to run Spendy Messages. Pass the notification as input and keep all shortcut names unchanged.",
       "api": {
         "downloadButton": "Download Spendy API Shortcut",
-        "description": "In Spendy API, paste your API token into the empty Text action above apiToken. In the final URL, replace only pasteurlhere with your Supabase project ID."
+        "description": "In Spendy API, paste your API token into the Text action above apiToken. Paste the full URL for create-transaction into the Text action above endpoint."
       },
       "octopus": {
         "downloadButton": "Download Octopus Shortcut",
