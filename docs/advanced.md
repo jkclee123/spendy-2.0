@@ -67,7 +67,7 @@ For a repository provisioned by the deployment button, Workers Builds uses `bun 
 
 ## Automatic deployments for the upstream Worker
 
-For `jkclee123/spendy-2.0`, connect the existing `spendy` Worker to GitHub under **Workers & Pages → spendy → Settings → Build**. Keep the existing D1 database, Durable Object and runtime secrets. Disable the old GitHub deployment job before enabling production builds to avoid duplicate deployments.
+For `jkclee123/spendy-2.0`, connect the existing `spendy` Worker to GitHub under **Workers & Pages → spendy → Settings → Build**. Keep the existing D1 database, Durable Object and runtime secrets. Before enabling production builds, set the GitHub Actions repository variable `SPENDY_AUTO_DEPLOY` to `false` and let any in-progress GitHub deployment finish. Leave the `verify` job enabled.
 
 | Workers Builds setting | Value                                                               |
 | ---------------------- | ------------------------------------------------------------------- |

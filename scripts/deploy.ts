@@ -63,7 +63,8 @@ if (ci) {
   if (!(await Bun.file(join(config.assets.directory, "index.html")).exists())) {
     throw new Error("Missing built assets. Run bun run build before bun run deploy:cloudflare");
   }
-  await ci.assertCurrentHead();
+  // GitHub's public branch ref can lag the push that triggered this build.
+  // Check it after CI completes, immediately before each remote operation.
   await ci.waitForSuccess();
 }
 Object.assign(db, { database_id, database_name, migrations_dir: join("..", db.migrations_dir) });
