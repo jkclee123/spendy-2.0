@@ -48,7 +48,11 @@ jobs:
           bun test --parallel --coverage
           bun audit --audit-level=high
           bun run build
-          bun run test:worker
+
+      - name: Exercise Worker bindings, migrations and the built app in Chromium and WebKit
+        run: |
+          bunx playwright install --with-deps --only-shell chromium webkit
+          bun run test:e2e
 
       - name: Upload verified dependency files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -67,6 +71,8 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+    outputs:
+      commit: ${{ steps.update.outputs.commit }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -78,6 +84,7 @@ jobs:
           path: ${{ runner.temp }}/dependency-files
 
       - name: Commit and push
+        id: update
         run: |
           for file in package.json bun.lock; do
             source_file="$RUNNER_TEMP/dependency-files/$file"
@@ -96,3 +103,20 @@ jobs:
           git add package.json bun.lock
           git commit -m "chore(deps): weekly bun update"
           git push origin "HEAD:$GITHUB_REF"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  # Pushes made with GITHUB_TOKEN don't trigger push workflows.
+  dispatch-ci:
+    needs: push
+    if: github.ref == 'refs/heads/main' && needs.push.outputs.commit != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - name: Trigger CI for the dependency commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ needs.push.outputs.commit }}
+        run: |
+          gh api --method POST "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/dispatches" \
+            -f ref=main -f "inputs[expected_sha]=$COMMIT"

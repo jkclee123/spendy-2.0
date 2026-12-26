@@ -3,12 +3,19 @@ name: CI
 on:
   push:
     branches: [main, cloudflare-d1]
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Skip if the branch has advanced past this commit
+        type: string
+        required: false
 
 permissions:
   contents: read
 
 jobs:
   verify:
+    if: inputs.expected_sha == '' || inputs.expected_sha == github.sha
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
