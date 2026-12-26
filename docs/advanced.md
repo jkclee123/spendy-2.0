@@ -81,6 +81,8 @@ For `jkclee123/spendy-2.0`, connect the existing `spendy` Worker to GitHub under
 
 Use a build token scoped to the production account with Workers Scripts Edit and D1 Edit. Keep application secrets in the Worker runtime. The build command installs dependencies once using the committed lockfile.
 
+If a push starts GitHub CI but no Cloudflare build appears, check **GitHub → Settings → Applications → Installed GitHub Apps → Cloudflare Workers and Pages → Configure**. Include `spendy-2.0` in the selected repositories. A public repository can appear in the Cloudflare picker before the app has access to its push events.
+
 Every push to `main` starts a build. The deploy command checks the checkout against the Cloudflare commit SHA and waits up to 15 minutes for the public GitHub Actions `ci.yml` workflow and its `verify` job to pass for that commit. This includes the CI run dispatched by the weekly dependency update. The command checks the head of `main` again before applying D1 migrations and before publishing the Worker and assets.
 
 If GitHub is unavailable, CI fails or the wait times out, check the matching Actions run. Once it passes, retry the Cloudflare build only if the commit is still current. Confirm the deployed commit under **Deployments** and check sign-in and the transaction list. To pause automatic releases, disable builds in the Worker’s settings.
