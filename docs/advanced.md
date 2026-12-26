@@ -65,19 +65,29 @@ bun run deploy:configured
 
 For a repository provisioned by the deployment button, Workers Builds uses `bun run build` and `bun run deploy` with the binding in that repository. The configured command above is for CLI deployments from a computer with a saved target.
 
-## Automatic deployments from GitHub Actions
+## Automatic deployments for the upstream Worker
 
-For a Worker managed with the saved CLI target, you can enable deployment after CI passes on `main`. Use one deployment pipeline per Worker to avoid duplicate releases.
+For `jkclee123/spendy-2.0`, connect the existing `spendy` Worker to GitHub under **Workers & Pages → spendy → Settings → Build**. Keep the existing D1 database, Durable Object and runtime secrets. Disable the old GitHub deployment job before enabling production builds to avoid duplicate deployments.
 
-1. Create a GitHub Actions environment named `spendy-production`. Restrict deployments to the selected branch `main`.
-2. Add two environment secrets. Set `SPENDY_TARGET` to the contents of your local `target.json` and `CLOUDFLARE_API_TOKEN` to a Cloudflare API token limited to the target account with Workers Scripts Edit and D1 Edit. Keep application secrets in Cloudflare.
-3. Set the GitHub Actions **repository variable** `SPENDY_AUTO_DEPLOY` to `true`. Push to `main` and check the **deploy** job in the CI run.
+| Workers Builds setting | Value                                                               |
+| ---------------------- | ------------------------------------------------------------------- |
+| Production branch      | `main`                                                              |
+| Preview builds         | Disabled                                                            |
+| Root directory         | Repository root                                                     |
+| Build command          | `bun install --frozen-lockfile && bun run build`                    |
+| Deploy command         | `bun run deploy:cloudflare`                                         |
+| Build variables        | `SKIP_DEPENDENCY_INSTALL=1`, `BUN_VERSION=1.5.0`, `NODE_VERSION=24` |
+| Build secret           | `SPENDY_TARGET` containing the private `target.json` above          |
 
-The job serializes deployments, skips commits superseded on `main`, applies pending D1 migrations, and publishes the Worker and site assets. Set the variable to `false` to pause future deployments.
+Use a build token scoped to the production account with Workers Scripts Edit and D1 Edit. Keep application secrets in the Worker runtime. The build command installs dependencies once using the committed lockfile.
 
-## Cloudflare build settings
+Every push to `main` starts a build. The deploy command checks the checkout against the Cloudflare commit SHA and waits up to 15 minutes for the public GitHub Actions `ci.yml` workflow and its `verify` job to pass for that commit. This includes the CI run dispatched by the weekly dependency update. The command checks the head of `main` again before applying D1 migrations and before publishing the Worker and assets.
 
-In **Workers & Pages → your Worker → Settings → Build**, check the connected repository and production branch (`main`). Use `bun run build` for the build command and `bun run deploy` for the deploy command. Cloudflare runs both for you. If the error mentions an existing name, choose a unique Worker or database name. Keep the binding names `DB` and `EVENTS` unchanged.
+If GitHub is unavailable, CI fails or the wait times out, check the matching Actions run. Once it passes, retry the Cloudflare build only if the commit is still current. Confirm the deployed commit under **Deployments** and check sign-in and the transaction list. To pause automatic releases, disable builds in the Worker’s settings.
+
+## Cloudflare build settings for personal installations
+
+For a repository created by the deployment button, keep `bun run build` and `bun run deploy`. The upstream CI check is specific to the public Spendy repository. If the error mentions an existing name, choose a unique Worker or database name. Keep the binding names `DB` and `EVENTS` unchanged.
 
 For a failed migration, confirm that `DB` points to the intended database before retrying. Never paste keys or Google credentials into build logs or a public issue.
 
