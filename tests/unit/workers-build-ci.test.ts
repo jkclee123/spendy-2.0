@@ -82,14 +82,17 @@ it("times out when CI has no eligible exact-SHA run on main", async () => {
   ).rejects.toThrow("Timed out waiting for ci.yml");
 });
 
-it("rejects a stale head and GitHub API errors", async () => {
-  const request = vi
+it("reads the remote main ref again before each operation and rejects a stale head", () => {
+  const readRef = vi
     .fn()
-    .mockResolvedValueOnce(Response.json({ object: { sha } }))
-    .mockResolvedValueOnce(Response.json({ object: { sha: "b".repeat(40) } }))
-    .mockResolvedValueOnce(new Response(null, { status: 403 }));
-  const gate = createCiGate(sha, { request });
-  await gate.assertCurrentHead();
-  await expect(gate.assertCurrentHead()).rejects.toThrow("no longer the head of main");
-  await expect(gate.waitForSuccess()).rejects.toThrow("HTTP 403");
+    .mockReturnValueOnce(`${sha}\trefs/heads/main`)
+    .mockReturnValueOnce(`${"b".repeat(40)}\trefs/heads/main`);
+  const gate = createCiGate(sha, { readRef });
+  gate.assertCurrentHead();
+  expect(gate.assertCurrentHead).toThrow("no longer the head of main");
+});
+
+it("fails closed on GitHub API errors", async () => {
+  const request = async () => new Response(null, { status: 403 });
+  await expect(createCiGate(sha, { request }).waitForSuccess()).rejects.toThrow("HTTP 403");
 });

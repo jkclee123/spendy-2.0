@@ -1,5 +1,18 @@
-const github = "https://api.github.com/repos/jkclee123/spendy-2.0";
+import { execFileSync } from "node:child_process";
+
+const repo = "jkclee123/spendy-2.0";
+const github = `https://api.github.com/repos/${repo}`;
 const main = "main";
+const mainRef = `refs/heads/${main}`;
+
+// The public REST ref can be cached even after CI passes on the new commit.
+function readMainRef() {
+  return execFileSync(
+    "git",
+    ["ls-remote", "--exit-code", `https://github.com/${repo}.git`, mainRef],
+    { encoding: "utf8", timeout: 15_000 }
+  ).trim();
+}
 
 export function requireWorkersBuild(env: NodeJS.ProcessEnv) {
   if (env.WORKERS_CI !== "1" || env.WORKERS_CI_BRANCH !== main) {
@@ -27,10 +40,12 @@ export function createCiGate(
   sha: string,
   {
     request = fetch,
+    readRef = readMainRef,
     timeoutMs = 15 * 60_000,
     pollIntervalMs = 20_000,
   }: {
     request?: (url: string, init: RequestInit) => Promise<Response>;
+    readRef?: () => string;
     timeoutMs?: number;
     pollIntervalMs?: number;
   } = {}
@@ -44,9 +59,8 @@ export function createCiGate(
     return (await response.json()) as T;
   }
 
-  async function assertCurrentHead() {
-    const ref = await get<{ object: { sha: string } }>("/git/ref/heads/main");
-    if (ref.object?.sha !== sha) {
+  function assertCurrentHead() {
+    if (readRef() !== `${sha}\t${mainRef}`) {
       throw new Error(`Workers Builds commit ${sha} is no longer the head of main`);
     }
   }
