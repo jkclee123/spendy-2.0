@@ -105,40 +105,42 @@ export function CategoriesPage() {
         }
       />
 
-      {(["expense", "income"] as const).map((type) => (
-        <div
-          key={type}
-          className="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 space-y-2"
-        >
-          <h3 className="mb-1 font-medium text-gray-900 dark:text-gray-200 ml-2">
-            {t(type === "expense" ? "expenses" : "incomeCategories")}
-          </h3>
-          {activeCategories.filter((category) => category.type === type).length === 0 ? (
-            <p className="text-sm text-gray-500 dark:text-gray-400">{t("noCategories")}</p>
-          ) : (
-            <ul className="space-y-2">
-              {activeCategories
-                .filter((category) => category.type === type)
-                .map((category) => (
-                  <li key={category.id}>
-                    <button
-                      type="button"
-                      onClick={() => handleEdit(category)}
-                      className="flex min-h-[72px] w-full select-none items-center justify-between rounded-xl border border-gray-400 bg-white p-4 text-left dark:border-gray-500 dark:bg-gray-800 hover:border-black dark:hover:border-gray-400 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
-                    >
-                      <div className="flex items-center gap-3">
-                        <span className="text-2xl">{category.emoji}</span>
-                        <span className="text-sm font-medium text-gray-900 dark:text-gray-200">
-                          {getLocalizedName(category)}
-                        </span>
-                      </div>
-                    </button>
-                  </li>
-                ))}
-            </ul>
-          )}
-        </div>
-      ))}
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+        {(["expense", "income"] as const).map((type) => (
+          <div
+            key={type}
+            className="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 space-y-2"
+          >
+            <h3 className="mb-1 font-medium text-gray-900 dark:text-gray-200 ml-2">
+              {t(type === "expense" ? "expenses" : "incomeCategories")}
+            </h3>
+            {activeCategories.filter((category) => category.type === type).length === 0 ? (
+              <p className="text-sm text-gray-500 dark:text-gray-400">{t("noCategories")}</p>
+            ) : (
+              <ul className="space-y-2">
+                {activeCategories
+                  .filter((category) => category.type === type)
+                  .map((category) => (
+                    <li key={category.id}>
+                      <button
+                        type="button"
+                        onClick={() => handleEdit(category)}
+                        className="flex min-h-[72px] w-full select-none items-center justify-between rounded-xl border border-gray-400 bg-white p-4 text-left dark:border-gray-500 dark:bg-gray-800 hover:border-black dark:hover:border-gray-400 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
+                      >
+                        <div className="flex items-center gap-3">
+                          <span className="text-2xl">{category.emoji}</span>
+                          <span className="text-sm font-medium text-gray-900 dark:text-gray-200 lg:[overflow-wrap:anywhere]">
+                            {getLocalizedName(category)}
+                          </span>
+                        </div>
+                      </button>
+                    </li>
+                  ))}
+              </ul>
+            )}
+          </div>
+        ))}
+      </div>
 
       {/* Inactive Categories */}
       {inactiveCategories.length > 0 && (
