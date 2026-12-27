@@ -27,27 +27,53 @@ export async function getPushSettings(userId: string): Promise<PushSettings> {
       )
     : false;
 
-  // An existing subscription can be disabled even if push setup is unavailable.
-  if (enabled) return { registration, enabled, applicationServerKey: null };
+  // A migrated endpoint can still be registered in D1 but bound to the old VAPID key.
+  const previousKey = subscription?.options?.applicationServerKey;
+  let applicationServerKey: Uint8Array<ArrayBuffer>;
+  try {
+    applicationServerKey = await getApplicationServerKey(timeout);
+  } catch (error) {
+    // Keep a registered device removable during a configuration outage.
+    if (enabled) return { registration, enabled, applicationServerKey: null };
+    throw error;
+  }
+  if (enabled && subscription) {
+    if (
+      !previousKey ||
+      (previousKey.byteLength === applicationServerKey.length &&
+        new Uint8Array(previousKey).every((byte, index) => byte === applicationServerKey[index]))
+    ) {
+      return { registration, enabled, applicationServerKey };
+    }
+    await apiAction(
+      "push.remove",
+      { endpoint: subscription.endpoint },
+      { userId, signal: timeout }
+    );
+  }
 
-  const response = await fetch(`${TRANSACTION_ENDPOINT}/push-config`, { signal: timeout });
+  // Reset stale subscriptions before the next user gesture starts a new one.
+  if (subscription) {
+    if (!(await subscription.unsubscribe())) throw new Error("Couldn't reset push subscription");
+    const notifications = await registration.getNotifications();
+    notifications.forEach((notification) => notification.close());
+  }
+  return { registration, enabled: false, applicationServerKey };
+}
+
+async function getApplicationServerKey(signal: AbortSignal) {
+  const response = await fetch(`${TRANSACTION_ENDPOINT}/push-config`, { signal });
   if (!response.ok) throw new Error("Web Push is unavailable");
   const { publicKey } = await response.json();
   if (typeof publicKey !== "string" || !/^[A-Za-z0-9_-]{87}$/.test(publicKey)) {
     throw new Error("Invalid Web Push public key");
   }
 
-  const applicationServerKey = Uint8Array.from(
-    atob(publicKey.replace(/-/g, "+").replace(/_/g, "/")),
-    (character) => character.charCodeAt(0)
+  const key = Uint8Array.from(atob(publicKey.replace(/-/g, "+").replace(/_/g, "/")), (character) =>
+    character.charCodeAt(0)
   );
-  // Reset the installation if its subscription belongs to a previous account.
-  if (subscription) {
-    if (!(await subscription.unsubscribe())) throw new Error("Couldn't reset push subscription");
-    const notifications = await registration.getNotifications();
-    notifications.forEach((notification) => notification.close());
-  }
-  return { registration, enabled, applicationServerKey };
+  if (key.length !== 65 || key[0] !== 4) throw new Error("Invalid Web Push public key");
+  return key;
 }
 
 export async function enablePushNotifications(

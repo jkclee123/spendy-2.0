@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
-import { usePagePreview } from "@/components/layout/PagePreviewContext";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Button } from "@/components/ui/Button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
+import { usePagePreview } from "@/components/layout/PagePreviewContext";
+import { Card, CardTitle } from "@/components/ui/Card";
+import { useToast } from "@/components/ui/Toast";
 import {
   disablePushNotifications,
   enablePushNotifications,
@@ -10,102 +10,128 @@ import {
   supportsPushNotifications,
 } from "@/lib/pushNotifications";
 
+type PushSettings = Awaited<ReturnType<typeof getPushSettings>>;
+
 export function PushNotificationSettings({ userId }: { userId: string }) {
   const preview = usePagePreview();
   const { t } = useTranslation("settings", { keyPrefix: "pushNotifications" });
+  const { showToast } = useToast();
+  const labelId = useId();
   const needsInstallation =
     (navigator as Navigator & { standalone?: boolean }).standalone === false;
   const supported = !needsInstallation && supportsPushNotifications();
-  const [settings, setSettings] = useState<Awaited<ReturnType<typeof getPushSettings>>>();
+
+  const [settings, setSettings] = useState<PushSettings | null>();
   const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const [attempt, setAttempt] = useState(0);
-  const [denied, setDenied] = useState(() => supported && Notification.permission === "denied");
+  const lifetime = useRef<AbortSignal>(null);
+  const showLoadError = useEffectEvent(() => showToast(t("loadError"), "error"));
 
   useEffect(() => {
     if (!supported || preview) return;
-    let active = true;
+
+    const controller = new AbortController();
+    const { signal } = controller;
+    lifetime.current = signal;
+    setSettings(undefined);
+    setPending(false);
     void getPushSettings(userId).then(
       (result) => {
-        if (active) setSettings(result);
+        if (!signal.aborted) setSettings(result);
       },
       () => {
-        if (active) setFailed(true);
+        if (signal.aborted) return;
+        setSettings(null);
+        showLoadError();
       }
     );
-    return () => {
-      active = false;
-    };
-  }, [supported, userId, attempt, preview]);
+    return () => controller.abort();
+  }, [preview, supported, userId]);
+
+  const enabled = !preview && supported && settings?.enabled === true;
+  const busy = !preview && supported && (settings === undefined || pending);
 
   async function toggle() {
-    if (!settings) return;
-    const { enabled, registration, applicationServerKey } = settings;
+    if (preview || busy) return;
+    if (needsInstallation) {
+      showToast(t("install"), "info");
+      return;
+    }
+    if (!supported) {
+      showToast(t("unsupported"), "info");
+      return;
+    }
+    if (!enabled && Notification.permission === "denied") {
+      showToast(t("denied"), "warning");
+      return;
+    }
+
+    const signal = lifetime.current;
+    if (!signal || signal.aborted) return;
+
     setPending(true);
-    setFailed(false);
     try {
       if (enabled) {
-        await disablePushNotifications(userId);
-        setSettings({ ...settings, enabled: false });
-        setSettings(await getPushSettings(userId));
-      } else if (applicationServerKey) {
-        await enablePushNotifications(registration, applicationServerKey, userId);
-        setSettings({ ...settings, enabled: true });
+        try {
+          await disablePushNotifications(userId);
+          if (signal.aborted) return;
+          setSettings(null);
+        } catch (error) {
+          // Disabling can remove the browser subscription even when the server request fails.
+          if (!signal.aborted) {
+            const current = await getPushSettings(userId).catch(() => undefined);
+            if (!signal.aborted && current) setSettings(current);
+          }
+          throw error;
+        }
+        const current = await getPushSettings(userId);
+        if (!signal.aborted) setSettings(current);
+      } else if (settings?.applicationServerKey) {
+        await enablePushNotifications(settings.registration, settings.applicationServerKey, userId);
+        if (!signal.aborted) setSettings({ ...settings, enabled: true });
+      } else {
+        // The browser can require a fresh gesture after loading the subscription configuration.
+        const current = await getPushSettings(userId);
+        if (!signal.aborted) setSettings(current);
       }
     } catch {
-      if (Notification.permission === "denied") setDenied(true);
-      else setFailed(true);
+      if (!signal.aborted) {
+        if (!enabled && Notification.permission === "denied") {
+          showToast(t("denied"), "warning");
+        } else {
+          showToast(t(enabled || settings?.applicationServerKey ? "error" : "loadError"), "error");
+        }
+      }
     } finally {
-      setPending(false);
+      if (!signal.aborted) setPending(false);
     }
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t("title")}</CardTitle>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <p className="text-sm text-gray-600 dark:text-gray-400">{t("description")}</p>
-        {needsInstallation && <p className="text-sm">{t("install")}</p>}
-        {!needsInstallation && !supported && <p className="text-sm">{t("unsupported")}</p>}
-        {supported && denied && <p className="text-sm">{t("denied")}</p>}
-        {failed && (
-          <p role="alert" className="text-sm">
-            {t("error")}
-          </p>
-        )}
-        {supported && !settings && !failed && !denied && (
-          <p role="status" className="text-sm">
-            {t("loading")}
-          </p>
-        )}
-        {supported &&
-          failed &&
-          !denied &&
-          !settings?.applicationServerKey &&
-          !settings?.enabled && (
-            <Button
-              variant="outline"
-              onClick={() => {
-                setFailed(false);
-                setAttempt((previous) => previous + 1);
-              }}
-            >
-              {t("retry")}
-            </Button>
-          )}
-        {settings && (
-          <Button
-            variant="outline"
-            className="w-full"
-            disabled={pending || (!settings.enabled && (denied || !settings.applicationServerKey))}
-            onClick={() => void toggle()}
-          >
-            {t(settings.enabled ? "disable" : "enable")}
-          </Button>
-        )}
-      </CardContent>
+    <Card className="flex items-center justify-between gap-4">
+      <CardTitle id={labelId}>{t("title")}</CardTitle>
+      <button
+        type="button"
+        role="switch"
+        aria-labelledby={labelId}
+        aria-checked={enabled}
+        aria-busy={busy}
+        aria-disabled={preview || busy}
+        className="flex h-11 w-[52px] shrink-0 items-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-600 dark:focus-visible:outline-green-400 aria-disabled:cursor-default aria-disabled:opacity-60"
+        onClick={() => void toggle()}
+      >
+        <span
+          aria-hidden="true"
+          className={`relative h-8 w-full rounded-full motion-safe:transition-colors motion-safe:duration-200 ${
+            enabled ? "bg-green-600" : "bg-gray-500"
+          }`}
+        >
+          <span
+            className={`absolute left-1 top-1 size-6 rounded-full bg-white shadow-sm motion-safe:transition-transform motion-safe:duration-200 ${
+              enabled ? "translate-x-5" : "translate-x-0"
+            }`}
+          />
+        </span>
+      </button>
     </Card>
   );
 }

@@ -69,15 +69,11 @@
     "signOut": "Sign Out",
     "signOutError": "Could not sign out. Please try again.",
     "pushNotifications": {
-      "title": "Transaction notifications",
-      "description": "Get a notification on this device when a transaction sent through Spendy API succeeds or fails.",
-      "enable": "Enable notifications",
-      "disable": "Disable notifications",
+      "title": "Notification",
       "install": "Add Spendy to your Home Screen, then open it from there to enable notifications.",
       "unsupported": "Push notifications are unavailable in this browser.",
       "denied": "Allow Spendy notifications in your browser or device settings.",
-      "loading": "Checking notification settings…",
-      "retry": "Try again",
+      "loadError": "Could not check notification settings. Tap the switch to try again.",
       "error": "Could not update notification settings. Please try again."
     },
     "apiToken": {

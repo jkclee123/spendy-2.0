@@ -69,15 +69,11 @@
     "signOut": "登出",
     "signOutError": "無法登出，請再試一次。",
     "pushNotifications": {
-      "title": "記錄通知",
-      "description": "透過 Spendy API 提交記錄後，此裝置都會收到通知。",
-      "enable": "開啟通知",
-      "disable": "關閉通知",
+      "title": "通知",
       "install": "將 Spendy 加入主畫面，並從主畫面開啟以啟用通知。",
       "unsupported": "此瀏覽器不支援推播通知。",
       "denied": "請在瀏覽器或裝置設定中允許 Spendy 傳送通知。",
-      "loading": "正在檢查通知設定…",
-      "retry": "再試一次",
+      "loadError": "無法檢查通知設定，請點按開關再試一次。",
       "error": "無法更新通知設定，請再試一次。"
     },
     "apiToken": {
