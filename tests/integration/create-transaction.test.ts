@@ -161,6 +161,14 @@ it("returns 503 when the token store is unavailable", async () => {
 it.each([
   {
     provider: "apple",
+    language: "en",
+    payload: { amount: 5.5, name: "Coffee", category: "Restaurant" },
+    status: 201,
+    notification: { title: "Transaction saved", body: "Restaurant · $5.50 · Coffee" },
+    redirect: true,
+  },
+  {
+    provider: "apple",
     language: "system",
     payload: { amount: "invalid", name: "Coffee", category: "Restaurant" },
     status: 400,
@@ -193,7 +201,7 @@ it.each([
     status: 400,
     notification: { title: "記錄失敗", body: "請輸入大於零的金額。" },
   },
-])("sends the localized outcome to $provider and prunes a 410 endpoint", async (testCase) => {
+])("sends $status to $provider and prunes only expired endpoints", async (testCase) => {
   const { env, send, jobs } = await fixture(testCase.language);
   if (testCase.status === 500) {
     await env.DB.exec(`
@@ -225,9 +233,12 @@ it.each([
     headers: { TTL: "300" },
     body: Buffer.from([1]),
   });
-  const fetchPush = vi.fn().mockResolvedValue(new Response(null, { status: 410 }));
+  const providerResponse = testCase.redirect
+    ? Response.redirect("https://other.example.com/", 307)
+    : new Response(null, { status: 410 });
+  const fetchPush = vi.fn().mockResolvedValue(providerResponse);
   vi.stubGlobal("fetch", fetchPush);
-  vi.spyOn(console, "warn").mockImplementation(() => {});
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
   expect((await send(JSON.stringify(testCase.payload))).status).toBe(testCase.status);
   await Promise.all(jobs);
@@ -252,7 +263,12 @@ it.each([
   );
   expect(fetchPush).toHaveBeenCalledExactlyOnceWith(
     endpoint,
-    expect.objectContaining({ method: "POST", redirect: "error" })
+    expect.objectContaining({ method: "POST", redirect: "manual" })
   );
-  expect(await integrationAction(env, userId, "push.status", { endpoint })).toBe(false);
+  if (testCase.redirect) {
+    expect(warn).toHaveBeenCalledWith("Transaction push rejected by apple (HTTP 307)");
+  }
+  expect(await integrationAction(env, userId, "push.status", { endpoint })).toBe(
+    !!testCase.redirect
+  );
 });

@@ -112,7 +112,8 @@ function sendPush(endpoint: string, request: ReturnType<typeof preparePush>) {
     method: "POST",
     headers: Object.entries(request.headers).map(([name, value]) => [name, String(value)]),
     body: request.body ? new Uint8Array(request.body) : undefined,
-    redirect: "error",
+    // Workers supports manual redirects. Treat 3xx as rejection and never forward credentials.
+    redirect: "manual",
     signal: AbortSignal.timeout(5000),
   });
 }
