@@ -13,15 +13,16 @@ import { CategoryEditModal, type CategoryFormData } from "@/components/settings/
 import { PageHeader } from "@/components/ui/PageHeader";
 import type { UserCategory } from "@/types";
 import * as categoryService from "@/lib/services/categories";
-import { clearCatCache } from "@/lib/catCache";
+import { clearCatCache, readCatCache } from "@/lib/catCache";
 
 export function CategoriesPage() {
   const { t } = useTranslation("categories");
   const { t: tCommon } = useTranslation("common");
-  const { user } = useAuth();
+  const { user, offlineUserId } = useAuth();
   const { showToast } = useToast();
   const { lang } = useLanguage();
-  const { categories, isLoading, refresh } = useUserCategories(user?.id);
+  const { categories: liveCategories, isLoading, refresh } = useUserCategories(user?.id);
+  const categories = offlineUserId ? readCatCache(offlineUserId) : liveCategories;
   const [modalOpen, setModalOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<UserCategory | undefined>(undefined);
 
@@ -82,10 +83,14 @@ export function CategoriesPage() {
     return category.en_name || category.zh_name || "";
   };
 
+  if (!categories) {
+    return <p className="py-12 text-center text-gray-500">{tCommon("offline.noCache")}</p>;
+  }
+
   const activeCategories = categories.filter((c) => c.is_active);
   const inactiveCategories = categories.filter((c) => !c.is_active);
 
-  if (isLoading) {
+  if (isLoading && !offlineUserId) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center">
         <LoadingSpinner size="lg" />
@@ -98,10 +103,12 @@ export function CategoriesPage() {
       <PageHeader
         title={t("title")}
         action={
-          <Button variant="primary" size="sm" onClick={handleCreate}>
-            <Plus className="h-3 w-3" />
-            {tCommon("create")}
-          </Button>
+          user && (
+            <Button variant="primary" size="sm" onClick={handleCreate}>
+              <Plus className="h-3 w-3" />
+              {tCommon("create")}
+            </Button>
+          )
         }
       />
 
@@ -124,6 +131,7 @@ export function CategoriesPage() {
                     <li key={category.id}>
                       <button
                         type="button"
+                        disabled={!user}
                         onClick={() => handleEdit(category)}
                         className="flex min-h-[72px] w-full select-none items-center justify-between rounded-xl border border-gray-400 bg-white p-4 text-left dark:border-gray-500 dark:bg-gray-800 hover:border-black dark:hover:border-gray-400 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-500"
                       >
@@ -152,7 +160,8 @@ export function CategoriesPage() {
             {inactiveCategories.map((category) => (
               <li key={category.id} className="flex flex-col opacity-60">
                 <SwipeableCard
-                  onClick={() => handleEdit(category)}
+                  disabled={!user}
+                  onClick={user ? () => handleEdit(category) : undefined}
                   onSwipeAction={() => handleActivate(category)}
                   actionLabel={t("active")}
                   actionColor="green"

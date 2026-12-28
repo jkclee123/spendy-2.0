@@ -11,7 +11,7 @@ export function readCatCache(userId: string): UserCategory[] | null {
     const raw = localStorage.getItem(getCatCacheKey(userId));
     if (!raw) return null;
     const parsed = JSON.parse(raw);
-    return parsed.data;
+    return Array.isArray(parsed?.data) ? parsed.data : null;
   } catch {
     return null;
   }

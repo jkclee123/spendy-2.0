@@ -10,6 +10,12 @@
     "retry": "Try again",
     "error": "Error",
     "success": "Success",
+    "offline": {
+      "status": "Offline · Showing saved data only",
+      "onlineOnly": "Connect to the internet to use this page.",
+      "viewTransactions": "View recent transactions",
+      "noCache": "No data saved on this device for this page."
+    },
     "daysOfWeek": {
       "0": "Sunday",
       "1": "Monday",

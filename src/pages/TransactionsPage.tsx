@@ -17,7 +17,7 @@ import { filterAmount, filterDate, readTransactionFilters } from "@/lib/transact
 
 export function TransactionsPage() {
   const { t } = useTranslation("transactions");
-  const { user } = useAuth();
+  const { user, offlineUserId } = useAuth();
   const navigate = useNavigate();
   const { search, key: locationKey } = useLocation();
   const [searchParams] = useSearchParams();
@@ -78,6 +78,14 @@ export function TransactionsPage() {
 
   const hasActiveFilters = Object.values(appliedFilters).some((v) => v !== undefined);
 
+  if (offlineUserId) {
+    return (
+      <div className="space-y-4">
+        <PageHeader title={t("title")} />
+        <TransactionList userId={offlineUserId} offline />
+      </div>
+    );
+  }
   if (!user) return null;
 
   return (

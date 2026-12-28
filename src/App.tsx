@@ -29,9 +29,12 @@ function AuthenticatedLayout() {
 }
 
 function SessionLanguageProvider({ children }: { children: React.ReactNode }) {
-  const { user } = useAuth();
+  const { user, offlineUserId } = useAuth();
   return (
-    <DataEventsProvider key={user?.id ?? "guest"} userId={user?.id}>
+    <DataEventsProvider
+      key={user?.id ?? (offlineUserId ? `offline:${offlineUserId}` : "guest")}
+      userId={user?.id}
+    >
       <LanguageProvider>
         {user ? (
           <TransactionDraftProvider userId={user.id}>{children}</TransactionDraftProvider>
@@ -40,6 +43,25 @@ function SessionLanguageProvider({ children }: { children: React.ReactNode }) {
         )}
       </LanguageProvider>
     </DataEventsProvider>
+  );
+}
+
+function AppRoutes() {
+  const { offlineUserId } = useAuth();
+  const { pathname } = useLocation();
+  if (offlineUserId) {
+    return isAuthenticatedPath(pathname) ? (
+      <AuthenticatedClientWrapper />
+    ) : (
+      <Navigate to="/transactions" replace />
+    );
+  }
+  return (
+    <Routes>
+      <Route path="/" element={<RootPage />} />
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/*" element={<AuthenticatedLayout />} />
+    </Routes>
   );
 }
 
@@ -56,11 +78,7 @@ export default function App() {
               </div>
             }
           >
-            <Routes>
-              <Route path="/" element={<RootPage />} />
-              <Route path="/login" element={<LoginPage />} />
-              <Route path="/*" element={<AuthenticatedLayout />} />
-            </Routes>
+            <AppRoutes />
           </Suspense>
         </SessionLanguageProvider>
       </AuthProvider>

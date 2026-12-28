@@ -10,6 +10,7 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: "autoUpdate",
+      includeAssets: ["fonts/*.woff2"],
       manifest: {
         name: "Spendy",
         short_name: "Spendy",

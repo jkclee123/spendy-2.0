@@ -47,9 +47,10 @@ export function useLanguageReady() {
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const { i18n } = useTranslation();
-  const { user } = useAuth();
+  const { user, offlineUserId } = useAuth();
   const userId = user?.id;
-  const [cached] = useState(() => (userId ? readLangCache(userId) : null));
+  const cacheId = userId ?? offlineUserId;
+  const [cached] = useState(() => (cacheId ? readLangCache(cacheId) : null));
   const [userPreference, setUserPref] = useState<Preference>(
     isPreference(cached) ? cached : "system"
   );

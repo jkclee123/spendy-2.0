@@ -11,6 +11,7 @@ export function readTransactionCache(
     const raw = localStorage.getItem(getTransactionCacheKey(userId));
     if (!raw) return null;
     const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed?.data)) return null;
     return { data: parsed.data, hasMore: parsed.hasMore };
   } catch {
     return null;

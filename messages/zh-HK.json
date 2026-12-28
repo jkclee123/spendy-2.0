@@ -10,6 +10,12 @@
     "retry": "再試一次",
     "error": "錯誤",
     "success": "成功",
+    "offline": {
+      "status": "目前離線，僅顯示已儲存的資料",
+      "onlineOnly": "請連接互聯網以使用此頁面。",
+      "viewTransactions": "查看最近的交易",
+      "noCache": "此裝置沒有儲存此頁面的資料。"
+    },
     "daysOfWeek": {
       "0": "星期日",
       "1": "星期一",

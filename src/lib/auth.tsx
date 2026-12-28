@@ -12,6 +12,7 @@ import {
 import { Navigate, useLocation } from "react-router-dom";
 import { SESSION_EXPIRED_EVENT, setApiUser } from "@/lib/api";
 import { disablePushNotifications } from "@/lib/pushNotifications";
+import { readOfflineAccount, rememberOfflineAccount } from "@/lib/offlineAccount";
 import { clearPushStatus } from "@/lib/pushStatusCache";
 
 interface User {
@@ -25,6 +26,7 @@ const SESSION_CHANGE_KEY = "spendy:session-change";
 
 interface AuthContextValue {
   user: User | null;
+  offlineUserId?: string;
   isLoading: boolean;
   authError: AuthError;
   signInWithGoogle: () => Promise<void>;
@@ -69,50 +71,66 @@ function notifySessionChange() {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
+  const [offlineUserId, setOfflineUserId] = useState<string>();
   const [isLoading, setIsLoading] = useState(true);
   const [authError, setAuthError] = useState<AuthError>(null);
   const currentUserId = useRef<string | undefined>(undefined);
   const request = useRef<AbortController | undefined>(undefined);
   const signingOut = useRef<Promise<void> | null>(null);
 
-  const applyUser = useCallback((next: User | null, error: AuthError = null) => {
-    const previous = currentUserId.current;
-    if (previous && previous !== next?.id) clearAccountCaches(previous);
-    currentUserId.current = next?.id;
-    setApiUser(next?.id);
-    setUser(next);
-    setAuthError(error);
-    setIsLoading(false);
-  }, []);
+  const applyUser = useCallback(
+    (next: User | null, error: AuthError = null, expiresAt?: number) => {
+      const previous = currentUserId.current ?? readOfflineAccount()?.id;
+      if (previous && previous !== next?.id) clearAccountCaches(previous);
+      rememberOfflineAccount(next?.id, expiresAt);
+      setOfflineUserId(undefined);
+      currentUserId.current = next?.id;
+      setApiUser(next?.id);
+      setUser(next);
+      setAuthError(error);
+      setIsLoading(false);
+      return previous !== next?.id;
+    },
+    []
+  );
 
   useEffect(() => {
     async function refresh(announceChange = false) {
       if (signingOut.current || request.current) return;
       const controller = new AbortController();
       request.current = controller;
+      let response: Response | undefined;
       try {
-        const response = await fetch("/api/auth/me", {
+        response = await fetch("/api/auth/me", {
           cache: "no-store",
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]),
         });
         const error = response.status === 403 ? "not_allowed" : null;
         let next: User | null = null;
+        let expiresAt: number | undefined;
         if (response.ok) {
-          const result: { user: User | null } = await response.json();
-          if (result.user !== null && (!result.user?.id || !result.user.user_metadata)) {
+          const result: { user: User | null; expiresAt?: number } = await response.json();
+          if (
+            result.user !== null &&
+            (typeof result.user?.id !== "string" || !result.user.id || !result.user.user_metadata)
+          ) {
             throw new Error("Invalid session response");
           }
           next = result.user;
+          expiresAt = result.expiresAt;
         } else if (!error && response.status !== 401) {
           throw new Error(`Could not check session (${response.status})`);
         }
         if (controller.signal.aborted) return;
-        const changed = currentUserId.current !== next?.id;
-        applyUser(next, error);
+        const changed = applyUser(next, error, expiresAt);
         if (changed && announceChange) notifySessionChange();
       } catch {
         if (!controller.signal.aborted && !currentUserId.current) {
-          setAuthError("auth_failed");
+          // Only a transport failure can fall back to the read-only view.
+          const cached = !response ? readOfflineAccount() : undefined;
+          const id = cached && cached.expiresAt > Date.now() ? cached.id : undefined;
+          setOfflineUserId(id);
+          setAuthError(id ? null : "auth_failed");
           setIsLoading(false);
         }
       } finally {
@@ -122,6 +140,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const onSessionChange = (event: StorageEvent) => {
       if (event.key !== SESSION_CHANGE_KEY) return;
+      setOfflineUserId(undefined);
       request.current?.abort();
       request.current = undefined;
       void refresh();
@@ -180,8 +199,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [applyUser]);
 
   const value = useMemo(
-    () => ({ user, isLoading, authError, signInWithGoogle, signOut }),
-    [user, isLoading, authError, signInWithGoogle, signOut]
+    () => ({ user, offlineUserId, isLoading, authError, signInWithGoogle, signOut }),
+    [user, offlineUserId, isLoading, authError, signInWithGoogle, signOut]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

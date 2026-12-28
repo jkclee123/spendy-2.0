@@ -137,6 +137,7 @@ export async function auth(request: Request, env: Env) {
     if (user && !user.allowed)
       return Response.json({ user: null, error: "not_allowed" }, { status: 403 });
     return Response.json({
+      expiresAt: user?.expires_at,
       user: user
         ? {
             id: user.id,

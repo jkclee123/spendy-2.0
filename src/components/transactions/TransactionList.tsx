@@ -21,6 +21,7 @@ import { formatSignedCurrency } from "@/lib/currency";
 interface TransactionListProps {
   userId: string;
   inactive?: boolean;
+  offline?: boolean;
   onTransactionClick?: (transaction: TransactionWithCategory) => void;
   onLoadingChange?: (loading: boolean) => void;
   type?: "expense" | "income";
@@ -95,6 +96,7 @@ function hasActiveFilters(filters: Filters): boolean {
 export function TransactionList({
   userId,
   inactive = false,
+  offline = false,
   onTransactionClick,
   onLoadingChange,
   type,
@@ -132,6 +134,7 @@ export function TransactionList({
 
   const fetchTransactions = useCallback(
     async (mode: "initial" | "refresh" | "append") => {
+      if (offline) return;
       if (mode === "append" && (request.current || !cursor.current)) return;
       request.current?.abort();
       const controller = new AbortController();
@@ -193,6 +196,7 @@ export function TransactionList({
     },
     [
       userId,
+      offline,
       type,
       nameSearch,
       category,
@@ -211,8 +215,9 @@ export function TransactionList({
       loaded.current = cached.data.slice(0, PAGE_SIZE);
       setTransactions(loaded.current);
     }
-    if (preview) {
-      if (cached) setPhase(null);
+    if (offline || preview) {
+      if (offline || cached) setPhase(null);
+      if (offline && !cached) setFailed(true);
       return;
     }
 
@@ -224,7 +229,7 @@ export function TransactionList({
       request.current?.abort();
       request.current = null;
     };
-  }, [userId, cacheable, fetchTransactions, preview]);
+  }, [userId, cacheable, fetchTransactions, preview, offline]);
 
   const refreshOnEvent = useCallback(() => {
     if (!preview) void fetchTransactions("refresh");
@@ -317,6 +322,9 @@ export function TransactionList({
     );
   }
   if (sortedDateKeys.length === 0) {
+    if (offline && failed) {
+      return <p className="py-12 text-center text-gray-500">{tcommon("offline.noCache")}</p>;
+    }
     if (failed) return retry;
     return <EmptyState t={t} />;
   }
@@ -355,7 +363,7 @@ export function TransactionList({
                       key={transaction.id}
                       transaction={transaction}
                       onClick={onTransactionClick}
-                      onDelete={handleDelete}
+                      onDelete={offline ? undefined : handleDelete}
                     />
                   ))}
               </div>

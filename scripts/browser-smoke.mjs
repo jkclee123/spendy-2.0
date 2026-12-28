@@ -1,4 +1,4 @@
-import { chromium, webkit, devices } from "@playwright/test";
+import { chromium, webkit, devices, expect } from "@playwright/test";
 import assert from "node:assert/strict";
 
 export async function browserSmoke({ url, secret, run }) {
@@ -14,14 +14,24 @@ export async function browserSmoke({ url, secret, run }) {
       await context.addCookies([
         { name: "spendy-session", value: secret, url: url.origin, httpOnly: true, sameSite: "Lax" },
       ]);
-      const page = await context.newPage();
       const failures = [];
-      page.on("pageerror", (error) => failures.push(error.message));
-      page.on("response", (response) => {
+      context.on("page", (page) => {
+        page.on("pageerror", (error) => failures.push(error.message));
+      });
+      context.on("response", (response) => {
         if (new URL(response.url()).pathname.startsWith("/api/") && response.status() >= 400)
           failures.push(response.status() + " " + response.url());
       });
-      page.setDefaultTimeout(8000);
+      context.setDefaultTimeout(8000);
+      let page = await context.newPage();
+      let receivedRevision = false;
+      page.on("websocket", (socket) => {
+        if (new URL(socket.url()).pathname === "/api/events") {
+          socket.on("framereceived", () => {
+            receivedRevision = true;
+          });
+        }
+      });
       await page.goto(new URL("/transactions/create", url).href);
       const name = "Tea " + (device ?? "desktop");
       await page.locator("#amount:visible").fill("5.75");
@@ -31,6 +41,7 @@ export async function browserSmoke({ url, secret, run }) {
       await page.waitForURL("**/transactions");
       await page.getByText(name, { exact: true }).first().waitFor({ state: "visible" });
       // A write from another client must arrive without navigation or manual refresh.
+      await expect.poll(() => receivedRevision, { timeout: 8000 }).toBe(true);
       const synced = "Live " + (device ?? "desktop");
       await run("transactions.createTransaction", {
         type: "income",
@@ -40,6 +51,37 @@ export async function browserSmoke({ url, secret, run }) {
         timezoneOffset: 480,
       });
       await page.getByText(synced, { exact: true }).first().waitFor({ state: "visible" });
+
+      // A fresh page must boot from the installed service worker with no network.
+      await page.waitForFunction(() => Boolean(navigator.serviceWorker.controller));
+      await page.close();
+      await context.setOffline(true);
+      page = await context.newPage();
+      const response = await page.goto(new URL("/transactions", url).href);
+      assert.ok(response?.fromServiceWorker(), "Offline navigation must use the service worker");
+      await page.getByText(name, { exact: true }).first().waitFor({ state: "visible" });
+      await page.getByText(synced, { exact: true }).first().waitFor({ state: "visible" });
+      const offline = page.getByRole("status").filter({ hasText: "Offline" });
+      await offline.waitFor({ state: "visible" });
+      assert.equal(await page.getByRole("button", { name: new RegExp(synced) }).count(), 0);
+      await page.getByRole("link", { name: "Categories" }).click();
+      await page.locator("main:visible button:disabled").first().waitFor({ state: "visible" });
+      await page.getByRole("link", { name: "Transactions", exact: true }).click();
+      await page.getByText(synced, { exact: true }).first().waitFor({ state: "visible" });
+
+      // Write during the outage so recovery cannot depend on catching a live update.
+      const recovered = "Reconnected " + (device ?? "desktop");
+      await run("transactions.createTransaction", {
+        type: "income",
+        amount: 10,
+        name: recovered,
+        createdAt: Date.now(),
+        timezoneOffset: 480,
+      });
+      await context.setOffline(false);
+      await page.getByText(recovered, { exact: true }).first().waitFor({ state: "visible" });
+      await offline.waitFor({ state: "hidden" });
+
       await page.goto(new URL("/charts", url).href);
       await page.getByText("Expenses and Net Income by Year", { exact: true }).first().waitFor();
       await page.getByText("Monthly Average Expenses", { exact: true }).first().waitFor();
