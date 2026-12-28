@@ -1,7 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/lib/auth";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { ChartRetry } from "@/components/charts/ChartRetry";
 import { RatioChart } from "@/components/charts/RatioChart";
 import { AnnualChart } from "@/components/charts/AnnualChart";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
@@ -15,11 +14,11 @@ export function ChartsPage() {
 
 function AccountCharts({ userId }: { userId: string }) {
   const { t } = useTranslation("charts");
-  const { data: overview, failed, retry } = useChartOverview(userId);
+  const { data: overview, failed } = useChartOverview(userId);
 
   return (
     <div className="space-y-6">
-      <PageHeader title={t("title")} action={<ChartRetry failed={failed} retry={retry} />} />
+      <PageHeader title={t("title")} />
       {(!failed || overview) && (
         <>
           <Card>

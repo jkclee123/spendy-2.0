@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Profiler } from "react";
 import { useLocation } from "react-router-dom";
 import App from "@/App";
+import { ToastProvider } from "@/components/ui/Toast";
 import { useChartOverview } from "@/hooks/useChartData";
 import { useUserCategories } from "@/hooks/useUserCategories";
 import { clearChartCache } from "@/lib/chartCache";
@@ -21,7 +22,9 @@ vi.mock("@/lib/auth", () => ({
 }));
 
 vi.mock("@/lib/LanguageProvider", () => ({
-  LanguageProvider: ({ children }: { children: React.ReactNode }) => children,
+  LanguageProvider: ({ children }: { children: React.ReactNode }) => (
+    <ToastProvider>{children}</ToastProvider>
+  ),
   useLanguageReady: () => ({ isLanguageReady: true }),
 }));
 

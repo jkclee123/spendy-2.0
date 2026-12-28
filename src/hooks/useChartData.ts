@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router-dom";
 import { usePagePreview } from "@/components/layout/PagePreviewContext";
+import { useToast } from "@/components/ui/Toast";
 import { useDataRefresh } from "@/lib/DataEvents";
 import { readChartCache, refreshChartCache } from "@/lib/chartCache";
 import { chartFilters, type ChartFilters } from "@/lib/chartFilters";
@@ -35,13 +37,17 @@ export function useChartQuery<T>(userId: string, key: string | null, load: () =>
     };
   }, [userId, key, load, attempt, preview]);
   const current = result?.userId === userId && result.key === key ? result : undefined;
+  const failed = current?.error ?? false;
+  const { t } = useTranslation("charts");
+  const { showToast } = useToast();
+  const showLoadError = useEffectEvent(() => showToast(t("loadError"), "error"));
+  useEffect(() => {
+    if (failed && !preview) showLoadError();
+  }, [failed, preview]);
+
   return {
     data: current?.data ?? (key ? readChartCache<T>(userId, key) : undefined),
-    failed: current?.error ?? false,
-    retry: () => {
-      setResult(undefined);
-      setAttempt((n) => n + 1);
-    },
+    failed,
   };
 }
 

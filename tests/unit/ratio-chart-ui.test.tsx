@@ -179,15 +179,14 @@ it("renders cached totals immediately and refreshes them on a return visit", asy
   expect(mocks.overview).toHaveBeenCalledTimes(2);
 });
 
-it("toasts on overview failure and allows retry without showing zero balances", async () => {
+it("shows only a toast on overview failure without showing zero balances", async () => {
   mocks.overview.mockRejectedValueOnce(new Error("offline"));
   renderChart();
   expect((await screen.findByRole("alert")).textContent).toBe("Could not update charts");
   fireEvent.click(screen.getByRole("button", { name: "Dismiss notification" }));
   expect(screen.queryByText(messages.charts.loadError)).toBeNull();
   expect(screen.queryByText("Total Expenses")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-  await screen.findByText("$210.00");
+  expect(screen.queryByRole("button")).toBeNull();
 });
 
 it("shows the same toast when changing periods offline", async () => {
@@ -196,7 +195,8 @@ it("shows the same toast when changing periods offline", async () => {
   mocks.expense.mockRejectedValueOnce(new Error("offline"));
   fireEvent.click(screen.getByRole("button", { name: "Previous period" }));
   expect((await screen.findByRole("alert")).textContent).toBe(messages.charts.loadError);
-  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Next period" }));
   await screen.findByText("Total Income");
 });
 
