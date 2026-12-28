@@ -7,6 +7,7 @@ import {
   disablePushNotifications,
   enablePushNotifications,
   getPushSettings,
+  lastPushStatus,
   supportsPushNotifications,
 } from "@/lib/pushNotifications";
 
@@ -22,9 +23,24 @@ export function PushNotificationSettings({ userId }: { userId: string }) {
   const supported = !needsInstallation && supportsPushNotifications();
 
   const [settings, setSettings] = useState<PushSettings | null>();
+  const [display, setDisplay] = useState(() => ({
+    enabled: lastPushStatus.get(userId) ?? false,
+    animate: false,
+  }));
   const [pending, setPending] = useState(false);
   const lifetime = useRef<AbortSignal>(null);
   const showLoadError = useEffectEvent(() => showToast(t("loadError"), "error"));
+
+  function applySettings(next: PushSettings | null, animate = true) {
+    const enabled = next?.enabled ?? false;
+    lastPushStatus.set(userId, enabled);
+    setDisplay({ enabled, animate });
+    setSettings(next);
+  }
+
+  const onLoad = useEffectEvent((result: PushSettings) => {
+    applySettings(result, !lastPushStatus.has(userId));
+  });
 
   useEffect(() => {
     if (!supported || preview) return;
@@ -36,7 +52,7 @@ export function PushNotificationSettings({ userId }: { userId: string }) {
     setPending(false);
     void getPushSettings(userId).then(
       (result) => {
-        if (!signal.aborted) setSettings(result);
+        if (!signal.aborted) onLoad(result);
       },
       () => {
         if (signal.aborted) return;
@@ -74,24 +90,24 @@ export function PushNotificationSettings({ userId }: { userId: string }) {
         try {
           await disablePushNotifications(userId);
           if (signal.aborted) return;
-          setSettings(null);
+          applySettings(null);
         } catch (error) {
           // Disabling can remove the browser subscription even when the server request fails.
           if (!signal.aborted) {
             const current = await getPushSettings(userId).catch(() => undefined);
-            if (!signal.aborted && current) setSettings(current);
+            if (!signal.aborted && current) applySettings(current);
           }
           throw error;
         }
         const current = await getPushSettings(userId);
-        if (!signal.aborted) setSettings(current);
+        if (!signal.aborted) applySettings(current);
       } else if (settings?.applicationServerKey) {
         await enablePushNotifications(settings.registration, settings.applicationServerKey, userId);
-        if (!signal.aborted) setSettings({ ...settings, enabled: true });
+        if (!signal.aborted) applySettings({ ...settings, enabled: true });
       } else {
         // The browser can require a fresh gesture after loading the subscription configuration.
         const current = await getPushSettings(userId);
-        if (!signal.aborted) setSettings(current);
+        if (!signal.aborted) applySettings(current);
       }
     } catch {
       if (!signal.aborted) {
@@ -106,6 +122,7 @@ export function PushNotificationSettings({ userId }: { userId: string }) {
     }
   }
 
+  const checked = supported && display.enabled;
   return (
     <Card className="flex items-center justify-between gap-4">
       <CardTitle id={labelId}>{t("title")}</CardTitle>
@@ -113,23 +130,30 @@ export function PushNotificationSettings({ userId }: { userId: string }) {
         type="button"
         role="switch"
         aria-labelledby={labelId}
-        aria-checked={enabled}
+        aria-checked={checked}
         aria-busy={busy}
         aria-disabled={preview || busy}
-        className="flex h-11 w-[52px] shrink-0 items-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-600 dark:focus-visible:outline-green-400 aria-disabled:cursor-default aria-disabled:opacity-60"
+        data-animate={!preview && display.animate}
+        className="group flex h-11 w-[63px] shrink-0 items-center rounded-full focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-600 dark:focus-visible:outline-green-400 aria-disabled:cursor-default"
         onClick={() => void toggle()}
       >
         <span
           aria-hidden="true"
-          className={`relative h-8 w-full rounded-full motion-safe:transition-colors motion-safe:duration-200 ${
-            enabled ? "bg-green-600" : "bg-gray-500"
+          className={`relative h-7 w-full rounded-full motion-safe:group-data-[animate=true]:transition-colors motion-safe:group-data-[animate=true]:duration-200 ${
+            checked ? "bg-[#34c759] dark:bg-[#30d158]" : "bg-[#b8b8bd] dark:bg-[#8e8e93]"
           }`}
         >
           <span
-            className={`absolute left-1 top-1 size-6 rounded-full bg-white shadow-sm motion-safe:transition-transform motion-safe:duration-200 ${
-              enabled ? "translate-x-5" : "translate-x-0"
+            className={`absolute left-0.5 top-0.5 h-6 w-9 motion-safe:group-data-[animate=true]:transition-transform motion-safe:group-data-[animate=true]:duration-300 motion-safe:ease-[cubic-bezier(0.2,0.9,0.3,1.12)] ${
+              checked ? "translate-x-[23px]" : "translate-x-0"
             }`}
-          />
+          >
+            <span
+              className={`block size-full rounded-full bg-white shadow-sm motion-safe:transition-[transform,background-color] motion-safe:duration-150 ${
+                checked ? "origin-right" : "origin-left"
+              } ${preview || busy ? "" : "motion-safe:group-active:scale-x-125 motion-safe:group-active:bg-white/60 motion-safe:group-active:backdrop-blur-sm"}`}
+            />
+          </span>
         </span>
       </button>
     </Card>

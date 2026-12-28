@@ -11,7 +11,7 @@ import {
 } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { SESSION_EXPIRED_EVENT, setApiUser } from "@/lib/api";
-import { disablePushNotifications } from "@/lib/pushNotifications";
+import { disablePushNotifications, lastPushStatus } from "@/lib/pushNotifications";
 
 interface User {
   id: string;
@@ -44,6 +44,7 @@ export function useAuth() {
 
 function clearAccountCaches() {
   clearChartCache();
+  lastPushStatus.clear();
   try {
     const prefixes = ["spendy:txn-cache:", "spendy:cat-cache:", "spendy:lang-pref:"];
     for (let i = localStorage.length - 1; i >= 0; i--) {

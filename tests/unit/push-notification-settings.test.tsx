@@ -7,6 +7,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { PagePreviewContext } from "@/components/layout/PagePreviewContext";
 import { PushNotificationSettings } from "@/components/settings/PushNotificationSettings";
 import { ToastProvider } from "@/components/ui/Toast";
+import { lastPushStatus } from "@/lib/pushNotifications";
 import en from "../../messages/en.json";
 import zhHK from "../../messages/zh-HK.json";
 
@@ -18,6 +19,7 @@ const authKey = "A".repeat(22);
 
 afterEach(() => {
   cleanup();
+  lastPushStatus.clear();
   vi.unstubAllGlobals();
   Reflect.deleteProperty(navigator, "serviceWorker");
   Reflect.deleteProperty(navigator, "standalone");
@@ -128,6 +130,46 @@ it("switches only the current browser subscription for the signed-in account", a
       },
     },
   ]);
+});
+
+it("keeps the confirmed position through previews and refreshes silently on return", async () => {
+  const { getSubscription } = mockPush(true);
+  const first = await renderSettings();
+  await waitForReady(first, true);
+  expect(first.dataset.animate).toBe("true");
+  cleanup();
+
+  const preview = await renderSettings("en", true);
+  expect(preview.getAttribute("aria-checked")).toBe("true");
+  expect(preview.dataset.animate).toBe("false");
+  expect(getSubscription).toHaveBeenCalledTimes(1);
+  cleanup();
+
+  getSubscription.mockResolvedValueOnce(null);
+  const returning = await renderSettings();
+  expect(returning.getAttribute("aria-busy")).toBe("true");
+  expect(returning.getAttribute("aria-checked")).toBe("true");
+  expect(returning.dataset.animate).toBe("false");
+  await waitForReady(returning, false);
+  expect(returning.dataset.animate).toBe("false");
+
+  fireEvent.click(returning);
+  await waitForReady(returning, true);
+  expect(returning.dataset.animate).toBe("true");
+  cleanup();
+
+  const reopened = await renderSettings();
+  expect(reopened.getAttribute("aria-checked")).toBe("true");
+  expect(reopened.dataset.animate).toBe("false");
+  await waitForReady(reopened, true);
+});
+
+it("does not display another account's notification state", async () => {
+  mockPush();
+  lastPushStatus.set("another-account", true);
+  const toggle = await renderSettings();
+  expect(toggle.getAttribute("aria-checked")).toBe("false");
+  await waitForReady(toggle, false);
 });
 
 it("replaces a migrated subscription bound to a different VAPID key on the next tap", async () => {

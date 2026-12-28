@@ -1,5 +1,8 @@
 import { apiAction, TRANSACTION_ENDPOINT } from "@/lib/api";
 
+// Display only. Always recheck the browser subscription before allowing changes.
+export const lastPushStatus = new Map<string, boolean>();
+
 interface PushSettings {
   registration: ServiceWorkerRegistration;
   enabled: boolean;
