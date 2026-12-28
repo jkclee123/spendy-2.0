@@ -5,7 +5,9 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { createInstance } from "i18next";
 import { I18nextProvider } from "react-i18next";
 import messages from "../../messages/en.json";
+import zhHK from "../../messages/zh-HK.json";
 import { clearChartCache } from "@/lib/chartCache";
+import { ToastProvider } from "@/components/ui/Toast";
 import { ChartsPage } from "@/pages/ChartsPage";
 
 const mocks = vi.hoisted(() => ({
@@ -25,7 +27,7 @@ vi.mock("@/lib/services/aggregates", () => ({
   getChartOverview: mocks.overview,
 }));
 const i18n = createInstance();
-await i18n.init({ lng: "en", resources: { en: messages }, initAsync: false });
+await i18n.init({ lng: "en", resources: { en: messages, "zh-HK": zhHK }, initAsync: false });
 function Location() {
   return <output data-testid="location">{useLocation().search}</output>;
 }
@@ -33,13 +35,16 @@ function renderChart(search = "") {
   return render(
     <I18nextProvider i18n={i18n}>
       <MemoryRouter initialEntries={[`/charts${search}`]}>
-        <ChartsPage />
+        <ToastProvider>
+          <ChartsPage />
+        </ToastProvider>
         <Location />
       </MemoryRouter>
     </I18nextProvider>
   );
 }
-beforeEach(() => {
+beforeEach(async () => {
+  await i18n.changeLanguage("en");
   vi.clearAllMocks();
   mocks.lang = "en";
   clearChartCache();
@@ -174,11 +179,34 @@ it("renders cached totals immediately and refreshes them on a return visit", asy
   expect(mocks.overview).toHaveBeenCalledTimes(2);
 });
 
-it("offers a retry instead of showing zero balances on overview failure", async () => {
+it("toasts on overview failure and allows retry without showing zero balances", async () => {
   mocks.overview.mockRejectedValueOnce(new Error("offline"));
   renderChart();
-  await screen.findByRole("alert");
+  expect((await screen.findByRole("alert")).textContent).toBe("Could not update charts");
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss notification" }));
+  expect(screen.queryByText(messages.charts.loadError)).toBeNull();
   expect(screen.queryByText("Total Expenses")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await screen.findByText("$210.00");
+});
+
+it("shows the same toast when changing periods offline", async () => {
+  renderChart();
+  await screen.findByText("Total Income");
+  mocks.expense.mockRejectedValueOnce(new Error("offline"));
+  fireEvent.click(screen.getByRole("button", { name: "Previous period" }));
+  expect((await screen.findByRole("alert")).textContent).toBe(messages.charts.loadError);
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await screen.findByText("Total Income");
+});
+
+it("keeps cached totals visible with a short Chinese toast when refresh fails", async () => {
+  await i18n.changeLanguage("zh-HK");
+  const first = renderChart();
+  await screen.findByText("$210.00");
+  first.unmount();
+  mocks.overview.mockRejectedValueOnce(new Error("offline"));
+  renderChart();
+  expect((await screen.findByRole("alert")).textContent).toBe("無法更新圖表");
+  expect(screen.getByText("$210.00")).toBeTruthy();
 });

@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { useAuth } from "@/lib/auth";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { ChartRetry } from "@/components/charts/ChartRetry";
 import { RatioChart } from "@/components/charts/RatioChart";
 import { AnnualChart } from "@/components/charts/AnnualChart";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/Card";
@@ -18,15 +19,7 @@ function AccountCharts({ userId }: { userId: string }) {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={t("title")} />
-      {failed && (
-        <div role="alert" className="flex justify-center gap-3">
-          {t("loadError")}
-          <button type="button" className="underline" onClick={retry}>
-            {t("common:retry")}
-          </button>
-        </div>
-      )}
+      <PageHeader title={t("title")} action={<ChartRetry failed={failed} retry={retry} />} />
       {(!failed || overview) && (
         <>
           <Card>

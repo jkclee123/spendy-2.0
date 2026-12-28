@@ -33,7 +33,7 @@
     }
   },
   "charts": {
-    "loadError": "無法更新圖表。",
+    "loadError": "無法更新圖表",
     "title": "圖表",
     "expensesByCategory": "收支比例",
     "incomeByName": "收入比例",
@@ -79,7 +79,7 @@
       "install": "將 Spendy 加入主畫面，並從主畫面開啟以啟用通知。",
       "unsupported": "此瀏覽器不支援推播通知。",
       "denied": "請在瀏覽器或裝置設定中允許 Spendy 傳送通知。",
-      "loadError": "無法檢查通知設定，請點按開關再試一次。",
+      "loadError": "無法檢查設定",
       "error": "無法更新通知設定，請再試一次。"
     },
     "apiToken": {

@@ -2,6 +2,7 @@ import { useMemo, useCallback } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
+import { ChartRetry } from "./ChartRetry";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
 import * as aggregatesService from "@/lib/services/aggregates";
 import { RATIO_CHART_COLORS } from "@/lib/ratioPalette";
@@ -436,11 +437,7 @@ export function RatioChart({ userId, overview, className = "" }: RatioChartProps
         </div>
       )}
 
-      {query.failed && (
-        <button type="button" onClick={query.retry}>
-          {t("loadError")} {t("common:retry")}
-        </button>
-      )}
+      <ChartRetry failed={query.failed} retry={query.retry} />
       {items && (
         <>
           {sections}

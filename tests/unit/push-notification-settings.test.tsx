@@ -273,10 +273,8 @@ it("checks permission again when the switch is tapped after a denial", async () 
 it("retries loading from the switch and subscribes on the next tap", async () => {
   const { fetchConfig, subscribe } = mockPush();
   fetchConfig.mockResolvedValueOnce(new Response(null, { status: 503 }));
-  const toggle = await renderSettings();
-  expect((await screen.findByRole("alert")).textContent).toBe(
-    en.settings.pushNotifications.loadError
-  );
+  const toggle = await renderSettings("zh-HK");
+  expect((await screen.findByRole("alert")).textContent).toBe("無法檢查設定");
   await waitForReady(toggle, false);
   fireEvent.click(toggle);
   await waitForReady(toggle, false);

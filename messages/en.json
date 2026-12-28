@@ -33,7 +33,7 @@
     }
   },
   "charts": {
-    "loadError": "Could not update charts.",
+    "loadError": "Could not update charts",
     "title": "Charts",
     "expensesByCategory": "Expenses Ratio",
     "incomeByName": "Income Ratio",
@@ -79,7 +79,7 @@
       "install": "Add Spendy to your Home Screen, then open it from there to enable notifications.",
       "unsupported": "Push notifications are unavailable in this browser.",
       "denied": "Allow Spendy notifications in your browser or device settings.",
-      "loadError": "Could not check notification settings. Tap the switch to try again.",
+      "loadError": "Could not check settings",
       "error": "Could not update notification settings. Please try again."
     },
     "apiToken": {

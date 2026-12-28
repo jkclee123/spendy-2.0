@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import messages from "../../messages/en.json";
 import { clearChartCache } from "@/lib/chartCache";
 import type { ChartOverview } from "@/lib/services/aggregates";
+import { ToastProvider } from "@/components/ui/Toast";
 import { ChartsPage } from "@/pages/ChartsPage";
 
 const mocks = vi.hoisted(() => ({
@@ -59,7 +60,9 @@ function renderCharts() {
   return render(
     <I18nextProvider i18n={i18n}>
       <MemoryRouter initialEntries={["/charts?keep=yes"]}>
-        <ChartsPage />
+        <ToastProvider>
+          <ChartsPage />
+        </ToastProvider>
         <Location />
       </MemoryRouter>
     </I18nextProvider>
