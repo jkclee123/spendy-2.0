@@ -64,14 +64,19 @@ export async function browserSmoke({ url, secret, run }) {
         await endpoint.evaluate((field) => getComputedStyle(field).whiteSpace),
         "nowrap"
       );
+      const copy = guide.getByRole("button", { name: chinese ? "複製密鑰" : "Copy Token" });
       const regenerate = guide.getByRole("button", {
         name: chinese ? "重新產生密鑰" : "Regenerate Token",
       });
-      assert.ok(
-        await regenerate.evaluate(
-          (button) => button.offsetWidth === button.parentElement.clientWidth
-        )
-      );
+      const [copyBox, regenerateBox] = await Promise.all([
+        copy.boundingBox(),
+        regenerate.boundingBox(),
+      ]);
+      assert.ok(copyBox && regenerateBox, "Both token actions must be visible");
+      assert.equal(regenerateBox.width, copyBox.width);
+      assert.equal(regenerateBox.height, copyBox.height);
+      assert.equal(regenerateBox.y, copyBox.y);
+      assert.ok(regenerateBox.x > copyBox.x + copyBox.width, "Regenerate must be right of Copy");
       const locale = chinese ? "zh-HK" : "en";
       const diagram = guide.locator(`img[src="/setup/${locale}/token.webp"]`);
       await diagram.click();
