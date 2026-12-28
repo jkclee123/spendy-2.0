@@ -1,10 +1,14 @@
 # Shortcuts and notifications
 
-In Settings, open **Set Up Transaction Shortcut**. Download both signed shortcuts from their installation steps and keep their names unchanged.
+In Spendy Settings, open **Set Up Transaction Shortcut**.
 
-1. Install **Spendy API**. Tap the masked token or its copy icon and paste the full token in the blank Text action above `apiToken`. Copy the API URL the same way and paste it in the blank Text action above `endpoint`. The URL uses the current Spendy installation.
-2. Install **Spendy Octopus**. In Shortcuts, create a Transaction automation for your Octopus card. Choose Run Immediately and pass the transaction to Spendy Octopus as input.
-3. Open **Set Up Wallet Notifications** in Spendy for illustrated instructions on enabling Wallet and Octopus notifications on your iPhone.
+1. Download **Spendy API**. In the `.shortcut` file preview, tap **Open in Shortcuts**, then **Add Shortcut**. Make sure the shortcut is named **Spendy API**. Tap **…** on its tile in Shortcuts to edit it.
+2. Tap the masked token or its copy icon in Spendy to copy the full token. In **Spendy API**, paste it into the first blank **Text** action, above `apiToken`.
+3. Tap the API URL or its copy icon in Spendy. In **Spendy API**, paste the URL into the second blank **Text** action, above `endpoint`. The URL uses the current Spendy installation.
+4. Download **Spendy Octopus**. In the `.shortcut` file preview, tap **Open in Shortcuts**, then **Add Shortcut**. Make sure the shortcut is named **Spendy Octopus**.
+5. In Shortcuts, tap **…** on **Spendy Octopus**. Expand the Wallet notification trigger, check that the filter reads **Subtitle contains HK**, and turn on **Enabled**.
+
+Open **Set Up Wallet Notifications** in Spendy for illustrated instructions on enabling Wallet and Octopus notifications on your iPhone.
 
 To receive Spendy alerts when a shortcut succeeds or fails, turn on transaction notifications in Settings on this device. On iPhone and iPad open the installed Home Screen app first.
 

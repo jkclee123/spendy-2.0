@@ -102,23 +102,23 @@
       "steps": {
         "install": {
           "title": "Install Spendy API",
-          "description": "Download and open the file, then tap Add Shortcut. In Shortcuts, tap the ellipsis on Spendy API to edit it. Keep the shortcut name unchanged."
+          "description": "Download and open the file. Tap Open in Shortcuts, then Add Shortcut. Make sure the shortcut is named Spendy API. In Shortcuts, tap … on its tile to edit it."
         },
         "token": {
           "title": "Set Up the API Token",
-          "description": "Tap the masked token or the copy icon. In Spendy API, paste the token into the blank Text action above apiToken."
+          "description": "Tap the masked token or the copy icon to copy the full token. In Spendy API, paste it into the first blank Text action, above apiToken."
         },
         "endpoint": {
           "title": "Set Up the API URL",
-          "description": "Tap the URL or the copy icon. In Spendy API, paste the URL into the blank Text action above endpoint, then tap Done."
+          "description": "Tap the URL or the copy icon to copy it. In Spendy API, paste it into the second blank Text action, above endpoint."
         },
         "octopus": {
           "title": "Install Spendy Octopus",
-          "description": "Download and open the file, then tap Add Shortcut. Keep the name Spendy Octopus."
+          "description": "Download and open the file. Tap Open in Shortcuts, then Add Shortcut. Make sure the shortcut is named Spendy Octopus."
         },
         "automation": {
-          "title": "Set Up the Automation",
-          "description": "In Shortcuts, open Automation, tap +, and choose Transaction. Select your Octopus card and Run Immediately. Add Spendy Octopus and pass the transaction as its Shortcut Input."
+          "title": "Enable the Automation",
+          "description": "In Shortcuts, tap … on Spendy Octopus. Tap the down arrow beside the Wallet notification trigger. Check that the filter reads “Subtitle contains HK” and turn on Enabled."
         },
         "wallet": {
           "title": "Allow Wallet Notifications",

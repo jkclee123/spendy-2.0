@@ -4,11 +4,11 @@ import { X } from "lucide-react";
 
 // All illustrations share a 390-point canvas. Reserve their space before lazy loading.
 const heights = {
-  install: 305,
-  token: 230,
-  endpoint: 230,
-  octopus: 200,
-  automation: 323,
+  install: 366,
+  token: 311,
+  endpoint: 311,
+  octopus: 366,
+  automation: 389,
   wallet: 150,
   transactions: 225,
   card: 237,

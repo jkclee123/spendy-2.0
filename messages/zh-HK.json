@@ -102,23 +102,23 @@
       "steps": {
         "install": {
           "title": "安裝 Spendy API",
-          "description": "下載並開啟檔案，然後點一下「加入捷徑」。在「捷徑」App 中，點一下 Spendy API 上的「⋯」以編輯捷徑。請保留原有名稱。"
+          "description": "下載並開啟檔案，點一下「在『捷徑』開啟」，再點一下「加入捷徑」。確認捷徑名稱為 Spendy API。在「捷徑」App 中，點一下 Spendy API 上的「⋯」以編輯捷徑。"
         },
         "token": {
           "title": "設定 API 密鑰",
-          "description": "點一下已遮蔽的密鑰或複製圖示，然後在 Spendy API 中將密鑰貼到 apiToken 上方的空白「文字」動作。"
+          "description": "點一下已遮蔽的密鑰或複製圖示，複製完整密鑰。在 Spendy API 中，將密鑰貼到第一個空白的「文字」動作（apiToken 上方）。"
         },
         "endpoint": {
           "title": "設定 API 網址",
-          "description": "點一下網址或複製圖示，然後在 Spendy API 中將網址貼到 endpoint 上方的空白「文字」動作，再點一下「完成」。"
+          "description": "點一下網址或複製圖示，複製網址。在 Spendy API 中，將網址貼到第二個空白的「文字」動作（endpoint 上方）。"
         },
         "octopus": {
           "title": "安裝 Spendy Octopus",
-          "description": "下載並開啟檔案，然後點一下「加入捷徑」。請保留 Spendy Octopus 這個名稱。"
+          "description": "下載並開啟檔案，點一下「在『捷徑』開啟」，再點一下「加入捷徑」。確認捷徑名稱為 Spendy Octopus。"
         },
         "automation": {
-          "title": "設定自動化操作",
-          "description": "在「捷徑」App 開啟「自動化」，點一下「＋」，再選擇「交易」。選擇你的八達通和「立即執行」。加入 Spendy Octopus，並將交易傳入「捷徑輸入」。"
+          "title": "啟用自動化操作",
+          "description": "在「捷徑」App 中點一下 Spendy Octopus 上的「⋯」。點一下「銀包」通知旁的向下箭嘴，確認過濾條件為「副標題 包含 HK」，然後打開「已啟用」開關。"
         },
         "wallet": {
           "title": "允許銀包通知",
