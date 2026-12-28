@@ -7,7 +7,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { PagePreviewContext } from "@/components/layout/PagePreviewContext";
 import { PushNotificationSettings } from "@/components/settings/PushNotificationSettings";
 import { ToastProvider } from "@/components/ui/Toast";
-import { lastPushStatus } from "@/lib/pushNotifications";
+import { clearPushStatus } from "@/lib/pushStatusCache";
 import en from "../../messages/en.json";
 import zhHK from "../../messages/zh-HK.json";
 
@@ -19,8 +19,9 @@ const authKey = "A".repeat(22);
 
 afterEach(() => {
   cleanup();
-  lastPushStatus.clear();
   vi.unstubAllGlobals();
+  clearPushStatus(userId);
+  localStorage.clear();
   Reflect.deleteProperty(navigator, "serviceWorker");
   Reflect.deleteProperty(navigator, "standalone");
 });
@@ -112,10 +113,12 @@ it("switches only the current browser subscription for the signed-in account", a
   expect(toggle.getAttribute("aria-checked")).toBe("true");
 
   await waitForReady(toggle, false);
+  expect(localStorage.getItem("spendy:push-status:account")).toBe("false");
   fireEvent.click(toggle);
   expect(subscribe).toHaveBeenCalledTimes(1);
   expect(toggle.getAttribute("aria-checked")).toBe("false");
   await waitForReady(toggle, true);
+  expect(localStorage.getItem("spendy:push-status:account")).toBe("true");
   expect(unsubscribe).toHaveBeenCalledTimes(1);
   expect(close).toHaveBeenCalledTimes(1);
   expect(actions.slice(1)).toEqual([
@@ -164,9 +167,35 @@ it("keeps the confirmed position through previews and refreshes silently on retu
   await waitForReady(reopened, true);
 });
 
+it.each([true, false])(
+  "restores %s from local storage before rechecking silently",
+  async (cached) => {
+    localStorage.setItem("spendy:push-status:account", String(cached));
+    mockPush(!cached);
+    const toggle = await renderSettings();
+    expect(toggle.getAttribute("aria-busy")).toBe("true");
+    expect(toggle.getAttribute("aria-checked")).toBe(String(cached));
+    await waitForReady(toggle, !cached);
+    expect(toggle.dataset.animate).toBe("false");
+    expect(localStorage.getItem("spendy:push-status:account")).toBe(String(!cached));
+  }
+);
+
+it("remembers the confirmed position in memory when storage is unavailable", async () => {
+  vi.stubGlobal("localStorage", undefined);
+  mockPush(true);
+  await waitForReady(await renderSettings(), true);
+  cleanup();
+
+  const returning = await renderSettings();
+  expect(returning.getAttribute("aria-checked")).toBe("true");
+  await waitForReady(returning, true);
+  expect(returning.dataset.animate).toBe("false");
+});
+
 it("does not display another account's notification state", async () => {
   mockPush();
-  lastPushStatus.set("another-account", true);
+  localStorage.setItem("spendy:push-status:another-account", "true");
   const toggle = await renderSettings();
   expect(toggle.getAttribute("aria-checked")).toBe("false");
   await waitForReady(toggle, false);

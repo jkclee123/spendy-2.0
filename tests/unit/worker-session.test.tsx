@@ -48,6 +48,7 @@ describe("Worker session", () => {
     localStorage.setItem("spendy:txn-cache:account", '{"data":[]}');
     localStorage.setItem("spendy:cat-cache:v2:account", '{"data":[]}');
     localStorage.setItem("spendy:lang-pref:account", '"en"');
+    localStorage.setItem("spendy:push-status:account", "true");
     localStorage.setItem("theme", "dark");
     await refreshChartCache("account", "overview", async () => 100);
     fetchMock
@@ -84,6 +85,7 @@ describe("Worker session", () => {
     expect(localStorage.getItem("spendy:txn-cache:account")).toBeNull();
     expect(localStorage.getItem("spendy:cat-cache:v2:account")).toBeNull();
     expect(localStorage.getItem("spendy:lang-pref:account")).toBeNull();
+    expect(localStorage.getItem("spendy:push-status:account")).toBeNull();
     expect(localStorage.getItem("theme")).toBe("dark");
     expect(readChartCache("account", "overview")).toBeUndefined();
   });

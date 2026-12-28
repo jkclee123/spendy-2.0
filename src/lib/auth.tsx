@@ -11,7 +11,8 @@ import {
 } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { SESSION_EXPIRED_EVENT, setApiUser } from "@/lib/api";
-import { disablePushNotifications, lastPushStatus } from "@/lib/pushNotifications";
+import { disablePushNotifications } from "@/lib/pushNotifications";
+import { clearPushStatus } from "@/lib/pushStatusCache";
 
 interface User {
   id: string;
@@ -42,9 +43,9 @@ export function useAuth() {
   return useContext(AuthContext);
 }
 
-function clearAccountCaches() {
+function clearAccountCaches(userId: string) {
   clearChartCache();
-  lastPushStatus.clear();
+  clearPushStatus(userId);
   try {
     const prefixes = ["spendy:txn-cache:", "spendy:cat-cache:", "spendy:lang-pref:"];
     for (let i = localStorage.length - 1; i >= 0; i--) {
@@ -76,7 +77,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const applyUser = useCallback((next: User | null, error: AuthError = null) => {
     const previous = currentUserId.current;
-    if (previous && previous !== next?.id) clearAccountCaches();
+    if (previous && previous !== next?.id) clearAccountCaches(previous);
     currentUserId.current = next?.id;
     setApiUser(next?.id);
     setUser(next);

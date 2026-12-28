@@ -7,9 +7,9 @@ import {
   disablePushNotifications,
   enablePushNotifications,
   getPushSettings,
-  lastPushStatus,
   supportsPushNotifications,
 } from "@/lib/pushNotifications";
+import { readPushStatus, writePushStatus } from "@/lib/pushStatusCache";
 
 type PushSettings = Awaited<ReturnType<typeof getPushSettings>>;
 
@@ -24,7 +24,7 @@ export function PushNotificationSettings({ userId }: { userId: string }) {
 
   const [settings, setSettings] = useState<PushSettings | null>();
   const [display, setDisplay] = useState(() => ({
-    enabled: lastPushStatus.get(userId) ?? false,
+    enabled: readPushStatus(userId),
     animate: false,
   }));
   const [pending, setPending] = useState(false);
@@ -33,13 +33,13 @@ export function PushNotificationSettings({ userId }: { userId: string }) {
 
   function applySettings(next: PushSettings | null, animate = true) {
     const enabled = next?.enabled ?? false;
-    lastPushStatus.set(userId, enabled);
+    writePushStatus(userId, enabled);
     setDisplay({ enabled, animate });
     setSettings(next);
   }
 
   const onLoad = useEffectEvent((result: PushSettings) => {
-    applySettings(result, !lastPushStatus.has(userId));
+    applySettings(result, display.enabled === undefined);
   });
 
   useEffect(() => {
@@ -122,7 +122,7 @@ export function PushNotificationSettings({ userId }: { userId: string }) {
     }
   }
 
-  const checked = supported && display.enabled;
+  const checked = supported && display.enabled === true;
   return (
     <Card className="flex items-center justify-between gap-4">
       <CardTitle id={labelId}>{t("title")}</CardTitle>
