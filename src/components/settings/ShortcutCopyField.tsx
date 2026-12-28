@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Copy } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
@@ -8,6 +9,7 @@ interface ShortcutCopyFieldProps {
   copyLabel: string;
   successMessage: string;
   errorMessage: string;
+  children?: ReactNode;
 }
 
 export function ShortcutCopyField({
@@ -16,6 +18,7 @@ export function ShortcutCopyField({
   copyLabel,
   successMessage,
   errorMessage,
+  children,
 }: ShortcutCopyFieldProps) {
   const { showToast } = useToast();
 
@@ -48,6 +51,7 @@ export function ShortcutCopyField({
       >
         <Copy className="size-4" aria-hidden="true" />
       </Button>
+      {children}
     </div>
   );
 }

@@ -83,21 +83,21 @@ export function ApiTokenDisplay({
         copyLabel={t("apiToken.copyToken")}
         successMessage={t("apiToken.copySuccess")}
         errorMessage={t("apiToken.copyError")}
-      />
-      <Button
-        ref={regenerateButton}
-        type="button"
-        variant="outline"
-        size="sm"
-        className="w-full"
-        onClick={() => setShowConfirmation(!showConfirmation)}
-        disabled={loadingToken || isRegenerating || preview}
-        aria-expanded={showConfirmation}
-        aria-controls={showConfirmation ? confirmationId : undefined}
       >
-        <RefreshCw className="size-4" aria-hidden="true" />
-        {t("apiToken.regenerateToken")}
-      </Button>
+        <Button
+          ref={regenerateButton}
+          type="button"
+          variant="outline"
+          className="dark:hover:text-red-500 text-red-600 dark:text-red-400 hover:text-red-500"
+          onClick={() => setShowConfirmation(!showConfirmation)}
+          disabled={loadingToken || isRegenerating || preview}
+          aria-label={t("apiToken.regenerateToken")}
+          aria-expanded={showConfirmation}
+          aria-controls={showConfirmation ? confirmationId : undefined}
+        >
+          <RefreshCw className="size-4" aria-hidden="true" />
+        </Button>
+      </ShortcutCopyField>
       {showConfirmation && (
         <div
           id={confirmationId}
