@@ -3,6 +3,7 @@
     "save": "Save",
     "cancel": "Cancel",
     "delete": "Delete",
+    "undo": "Undo",
     "create": "Create",
     "saving": "Saving...",
     "deleting": "Deleting...",
@@ -218,7 +219,7 @@
     "successMessages": {
       "created": "Transaction added successfully",
       "updated": "Transaction updated successfully",
-      "deleted": "Transaction deleted successfully"
+      "deleted": "Transaction deleted"
     },
     "list": {
       "loadFailed": "Could not load transactions.",

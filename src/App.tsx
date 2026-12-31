@@ -5,6 +5,7 @@ import { DataEventsProvider } from "@/lib/DataEvents";
 import { LanguageProvider } from "@/lib/LanguageProvider";
 import { AuthenticatedClientWrapper } from "@/components/layout/AuthenticatedClientWrapper";
 import { isAuthenticatedPath } from "@/components/layout/authenticatedPages";
+import { TransactionDeletionProvider } from "@/components/transactions/TransactionDeletionProvider";
 import { TransactionDraftProvider } from "@/components/transactions/TransactionDraftProvider";
 import { RootPage } from "@/pages/RootPage";
 import { LoginPage } from "@/pages/LoginPage";
@@ -37,7 +38,9 @@ function SessionLanguageProvider({ children }: { children: React.ReactNode }) {
     >
       <LanguageProvider>
         {user ? (
-          <TransactionDraftProvider userId={user.id}>{children}</TransactionDraftProvider>
+          <TransactionDeletionProvider userId={user.id}>
+            <TransactionDraftProvider userId={user.id}>{children}</TransactionDraftProvider>
+          </TransactionDeletionProvider>
         ) : (
           children
         )}

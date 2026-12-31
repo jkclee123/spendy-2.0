@@ -183,8 +183,6 @@ it("shows only a toast on overview failure without showing zero balances", async
   mocks.overview.mockRejectedValueOnce(new Error("offline"));
   renderChart();
   expect((await screen.findByRole("alert")).textContent).toBe("Could not update charts");
-  fireEvent.click(screen.getByRole("button", { name: "Dismiss notification" }));
-  expect(screen.queryByText(messages.charts.loadError)).toBeNull();
   expect(screen.queryByText("Total Expenses")).toBeNull();
   expect(screen.queryByRole("button")).toBeNull();
 });

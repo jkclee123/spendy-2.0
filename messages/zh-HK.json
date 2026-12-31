@@ -3,6 +3,7 @@
     "save": "儲存",
     "cancel": "取消",
     "delete": "刪除",
+    "undo": "復原",
     "create": "新增",
     "saving": "儲存中...",
     "deleting": "刪除中...",
@@ -218,7 +219,7 @@
     "successMessages": {
       "created": "記錄已成功新增",
       "updated": "記錄已成功更新",
-      "deleted": "記錄已成功刪除"
+      "deleted": "記錄已刪除"
     },
     "list": {
       "loadFailed": "無法載入記錄。",

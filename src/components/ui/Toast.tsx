@@ -1,18 +1,33 @@
 "use client";
 
-import { createContext, useContext, useState, useCallback, useMemo, ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useState,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  ReactNode,
+} from "react";
 
 type ToastType = "success" | "error" | "info" | "warning";
+
+interface ToastAction {
+  label: string;
+  onClick: () => void;
+  onExpire: () => void;
+}
 
 interface Toast {
   id: string;
   message: string;
   type: ToastType;
-  duration: number;
+  action?: Pick<ToastAction, "label" | "onClick">;
 }
 
 interface ToastContextValue {
-  showToast: (message: string, type?: ToastType, duration?: number) => void;
+  showToast: (message: string, type?: ToastType, duration?: number, action?: ToastAction) => string;
   dismissToast: (id: string) => void;
 }
 
@@ -38,24 +53,48 @@ interface ToastProviderProps {
  */
 export function ToastProvider({ children }: ToastProviderProps) {
   const [toasts, setToasts] = useState<Toast[]>([]);
+  const nextId = useRef(0);
+  const pending = useRef(new Map<string, ReturnType<typeof setTimeout> | undefined>());
 
   const dismissToast = useCallback((id: string) => {
+    const timer = pending.current.get(id);
+    if (!pending.current.delete(id)) return false;
+
+    clearTimeout(timer);
     setToasts((prev) => prev.filter((t) => t.id !== id));
+    return true;
+  }, []);
+
+  useEffect(() => {
+    const timers = pending.current;
+    return () => {
+      for (const timer of timers.values()) clearTimeout(timer);
+      timers.clear();
+    };
   }, []);
 
   const showToast = useCallback(
-    (message: string, type: ToastType = "info", duration: number = 3000) => {
-      const id = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-      const newToast: Toast = { id, message, type, duration };
-
-      setToasts((prev) => [...prev, newToast]);
-
-      // Auto-dismiss after duration
-      if (duration > 0) {
-        setTimeout(() => {
-          dismissToast(id);
-        }, duration);
+    (message: string, type: ToastType = "info", duration = 3000, action?: ToastAction) => {
+      const id = String(++nextId.current);
+      const newToast: Toast = { id, message, type };
+      if (action) {
+        newToast.action = {
+          label: action.label,
+          onClick: () => {
+            if (dismissToast(id)) action.onClick();
+          },
+        };
       }
+
+      const timer =
+        duration > 0
+          ? setTimeout(() => {
+              if (dismissToast(id)) action?.onExpire();
+            }, duration)
+          : undefined;
+      pending.current.set(id, timer);
+      setToasts((prev) => [...prev, newToast]);
+      return id;
     },
     [dismissToast]
   );
@@ -64,20 +103,19 @@ export function ToastProvider({ children }: ToastProviderProps) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
+      <ToastContainer toasts={toasts} />
     </ToastContext.Provider>
   );
 }
 
 interface ToastContainerProps {
   toasts: Toast[];
-  onDismiss: (id: string) => void;
 }
 
 /**
  * Toast container - renders toasts at the bottom of the screen
  */
-function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
+function ToastContainer({ toasts }: ToastContainerProps) {
   if (toasts.length === 0) return null;
 
   return (
@@ -87,7 +125,7 @@ function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
       aria-label="Notifications"
     >
       {toasts.map((toast) => (
-        <ToastItem key={toast.id} toast={toast} onDismiss={onDismiss} />
+        <ToastItem key={toast.id} toast={toast} />
       ))}
     </div>
   );
@@ -95,13 +133,12 @@ function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
 
 interface ToastItemProps {
   toast: Toast;
-  onDismiss: (id: string) => void;
 }
 
 /**
  * Individual toast item
  */
-function ToastItem({ toast, onDismiss }: ToastItemProps) {
+function ToastItem({ toast }: ToastItemProps) {
   const typeStyles: Record<ToastType, string> = {
     success: "bg-green-600 dark:bg-green-700 text-white",
     error: "bg-red-600 dark:bg-red-700 text-white",
@@ -154,20 +191,15 @@ function ToastItem({ toast, onDismiss }: ToastItemProps) {
     >
       <span className="flex-shrink-0">{typeIcons[toast.type]}</span>
       <span className="flex-1 text-sm font-medium">{toast.message}</span>
-      <button
-        onClick={() => onDismiss(toast.id)}
-        className="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full transition-colors hover:bg-white/20"
-        aria-label="Dismiss notification"
-      >
-        <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            strokeWidth={2}
-            d="M6 18L18 6M6 6l12 12"
-          />
-        </svg>
-      </button>
+      {toast.action && (
+        <button
+          type="button"
+          onClick={toast.action.onClick}
+          className="min-h-8 shrink-0 rounded-md px-2 text-sm font-semibold underline underline-offset-2 transition-colors hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-current"
+        >
+          {toast.action.label}
+        </button>
+      )}
     </div>
   );
 }

@@ -6,16 +6,11 @@ import { TransactionCard } from "./TransactionCard";
 import { Card, CardContent } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { LoadingSpinner } from "@/components/ui/LoadingSpinner";
-import { waitForSwipeExit } from "@/hooks/useSwipeGesture";
-import { useToast } from "@/components/ui/Toast";
+import { useTransactionDeletions } from "./TransactionDeletionProvider";
 import * as transactionService from "@/lib/services/transactions";
 import type { TransactionCursor } from "@/lib/services/transactions";
 import { useDataRefresh } from "@/lib/DataEvents";
-import {
-  clearTransactionCache,
-  readTransactionCache,
-  writeTransactionCache,
-} from "@/lib/transactionCache";
+import { readTransactionCache, writeTransactionCache } from "@/lib/transactionCache";
 import { formatSignedCurrency } from "@/lib/currency";
 
 interface TransactionListProps {
@@ -109,7 +104,6 @@ export function TransactionList({
 }: TransactionListProps) {
   const preview = usePagePreview();
   const loadMoreRef = useRef<HTMLDivElement>(null);
-  const { showToast } = useToast();
   const { t } = useTranslation("transactions");
   const { t: tcommon } = useTranslation("common");
 
@@ -117,8 +111,6 @@ export function TransactionList({
   const [phase, setPhase] = useState<"initial" | "refresh" | "append" | null>("initial");
   const [failed, setFailed] = useState(false);
   const [hasMore, setHasMore] = useState(false);
-  const [deletions, setDeletions] = useState<Record<string, "exiting" | "hidden">>({});
-  const mounted = useRef(false);
   const request = useRef<AbortController | null>(null);
   const cursor = useRef<TransactionCursor | null>(null);
   const loaded = useRef<TransactionWithCategory[]>([]);
@@ -221,11 +213,9 @@ export function TransactionList({
       return;
     }
 
-    mounted.current = true;
     void fetchTransactions(cached?.data.length ? "refresh" : "initial");
 
     return () => {
-      mounted.current = false;
       request.current?.abort();
       request.current = null;
     };
@@ -243,38 +233,16 @@ export function TransactionList({
     wasInactive.current = inactive;
   }, [inactive, fetchTransactions]);
 
-  const handleDelete = useCallback(
-    async ({ id }: TransactionWithCategory) => {
-      setDeletions((current) => ({ ...current, [id]: "exiting" }));
-      // Keep the row visible for the exit animation, then hide it across
-      // refreshes while the request is still pending.
-      let pending = true;
-      const exit = waitForSwipeExit().then(() => {
-        if (pending) setDeletions((current) => ({ ...current, [id]: "hidden" }));
-      });
-
-      try {
-        await transactionService.deleteTransaction({ id, userId });
-        clearTransactionCache(userId);
-        await exit;
-        if (!mounted.current) return;
-        loaded.current = loaded.current.filter((row) => row.id !== id);
-        setTransactions(loaded.current);
-        void fetchTransactions("refresh");
-        showToast(t("successMessages.deleted"), "success");
-      } catch (error) {
-        showToast(error instanceof Error ? error.message : t("list.deleteFailed"), "error");
-      } finally {
-        pending = false;
-        setDeletions((current) => {
-          const next = { ...current };
-          delete next[id];
-          return next;
-        });
-      }
+  const onDeleted = useCallback(
+    (id: string) => {
+      loaded.current = loaded.current.filter((row) => row.id !== id);
+      setTransactions(loaded.current);
+      refreshOnEvent();
     },
-    [fetchTransactions, showToast, t, userId]
+    [refreshOnEvent]
   );
+  const pending = useTransactionDeletions(onDeleted);
+  const deletions = pending?.deletions;
 
   useEffect(() => {
     const element = loadMoreRef.current;
@@ -290,7 +258,7 @@ export function TransactionList({
   }, [hasMore, phase, failed, fetchTransactions, inactive, preview]);
 
   const groupedTransactions = useMemo(() => {
-    return groupTransactionsByDate(transactions.filter(({ id }) => deletions[id] !== "hidden"));
+    return groupTransactionsByDate(transactions.filter(({ id }) => deletions?.[id] !== "hidden"));
   }, [transactions, deletions]);
 
   const sortedDateKeys = useMemo(() => {
@@ -333,7 +301,9 @@ export function TransactionList({
     <div className="space-y-6">
       {sortedDateKeys.map((dateKey) => {
         const dayTransactions = groupedTransactions.get(dateKey)!;
-        const dailyTotal = calculateDailyTotal(dayTransactions.filter(({ id }) => !deletions[id]));
+        const dailyTotal = calculateDailyTotal(
+          dayTransactions.filter(({ id }) => !deletions?.[id])
+        );
         const isNegative = dailyTotal < 0;
         const headerTimestamp = dayTransactions[0]?.created_at ?? Date.now();
 
@@ -363,7 +333,7 @@ export function TransactionList({
                       key={transaction.id}
                       transaction={transaction}
                       onClick={onTransactionClick}
-                      onDelete={offline ? undefined : handleDelete}
+                      onDelete={offline ? undefined : pending?.scheduleDelete}
                     />
                   ))}
               </div>

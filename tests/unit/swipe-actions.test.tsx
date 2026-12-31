@@ -2,21 +2,21 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { Profiler } from "react";
+import { Profiler, type ReactNode } from "react";
+import { TransactionDeletionProvider } from "@/components/transactions/TransactionDeletionProvider";
+import { ToastProvider } from "@/components/ui/Toast";
 import { TransactionList } from "@/components/transactions/TransactionList";
 import { SwipeableCard } from "@/components/ui/SwipeableCard";
 
 const mocks = vi.hoisted(() => ({
   list: vi.fn(),
   remove: vi.fn(),
-  toast: vi.fn(),
 }));
 
 vi.mock("@/lib/services/transactions", () => ({
   listTransactionsPaginated: mocks.list,
   deleteTransaction: mocks.remove,
 }));
-vi.mock("@/components/ui/Toast", () => ({ useToast: () => ({ showToast: mocks.toast }) }));
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({ t: (key: string) => key, i18n: { language: "en" } }),
 }));
@@ -38,7 +38,6 @@ beforeEach(() => {
   vi.stubGlobal("cancelAnimationFrame", (id: number) => frames.delete(id));
   mocks.remove.mockReset();
   mocks.list.mockReset().mockResolvedValue({ data: rows, hasMore: false, nextCursor: null });
-  mocks.toast.mockClear();
 });
 
 afterEach(() => {
@@ -64,11 +63,21 @@ function expectSettled(row: HTMLElement, offset: string) {
   expect(card?.style.getPropertyValue("--swipe-drag-extension")).toBe("");
 }
 
+function Session({ children }: { children: ReactNode }) {
+  return (
+    <ToastProvider>
+      <TransactionDeletionProvider userId="user">{children}</TransactionDeletionProvider>
+    </ToastProvider>
+  );
+}
+
 async function renderList() {
   const edit = vi.fn();
-  render(<TransactionList userId="user" onTransactionClick={edit} />);
+  const view = render(<TransactionList userId="user" onTransactionClick={edit} />, {
+    wrapper: Session,
+  });
   await act(async () => {});
-  return { tea: screen.getByRole("button", { name: /Tea/ }), edit };
+  return { tea: screen.getByRole("button", { name: /Tea/ }), edit, view };
 }
 
 function start(row: HTMLElement) {
@@ -92,8 +101,8 @@ function swipe(row: HTMLElement, distance: number) {
   release(row, distance);
 }
 
-async function finishExit() {
-  await act(async () => vi.advanceTimersByTimeAsync(350));
+async function advance(ms: number) {
+  await act(async () => vi.advanceTimersByTimeAsync(ms));
 }
 
 describe("shared swipe actions", () => {
@@ -152,14 +161,78 @@ describe("shared swipe actions", () => {
     mocks.list.mockResolvedValue({ data: [rows[1]], hasMore: false, nextCursor: null });
     fireEvent.click(screen.getAllByRole("button", { name: "delete" })[1]);
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(mocks.remove).toHaveBeenCalledExactlyOnceWith({ id: "tea", userId: "user" });
-    await finishExit();
+    expect(screen.getByText("successMessages.deleted")).toBeTruthy();
+    await advance(4999);
     expect(screen.queryByText("Tea")).toBeNull();
     expect(screen.queryByText("-$40.00")).toBeNull();
-    expect(mocks.toast).toHaveBeenCalledWith("successMessages.deleted", "success");
+    expect(screen.getByRole("button", { name: "undo" })).toBeTruthy();
+    expect(mocks.remove).not.toHaveBeenCalled();
+    await advance(1);
+    expect(mocks.remove).toHaveBeenCalledExactlyOnceWith({ id: "tea", userId: "user" });
+    expect(screen.queryByText("undo")).toBeNull();
+    expect(screen.queryByText("Tea")).toBeNull();
+    expect(edit).not.toHaveBeenCalled();
   });
 
-  it("deletes on release, hides a slow request and restores the row and total on failure", async () => {
+  it("undoes a swipe across page changes and keeps the row hidden through refreshes", async () => {
+    const { tea, view } = await renderList();
+    swipe(tea, 240);
+    await advance(350);
+    expect(screen.queryByText("Tea")).toBeNull();
+    view.rerender(<div>Other page</div>);
+    await act(async () => view.rerender(<TransactionList userId="user" />));
+    expect(mocks.list).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText("Tea")).toBeNull();
+    expect(screen.getAllByText("-$30.00")).toHaveLength(2);
+    await advance(4649);
+    fireEvent.click(screen.getByRole("button", { name: "undo" }));
+    expect(screen.getByText("Tea")).toBeTruthy();
+    expect(screen.getByText("-$40.00")).toBeTruthy();
+    expect(screen.queryByText("undo")).toBeNull();
+    await advance(5000);
+    expect(mocks.remove).not.toHaveBeenCalled();
+  });
+
+  it("keeps separate Undo windows and commits only the expired deletion", async () => {
+    const { tea } = await renderList();
+    swipe(tea, 240);
+    await advance(1000);
+    swipe(screen.getByRole("button", { name: /Lunch/ }), 240);
+    await advance(350);
+    expect(screen.getAllByRole("button", { name: "undo" })).toHaveLength(2);
+    mocks.list.mockResolvedValue({ data: [rows[1]], hasMore: false, nextCursor: null });
+    await advance(3650);
+    expect(mocks.remove).toHaveBeenCalledExactlyOnceWith({ id: "tea", userId: "user" });
+    expect(screen.queryByText("Lunch")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "undo" }));
+    expect(screen.getByText("Lunch")).toBeTruthy();
+    expect(screen.queryByText("Tea")).toBeNull();
+    await advance(1000);
+    expect(mocks.remove).toHaveBeenCalledOnce();
+  });
+
+  it("finishes a deletion while the list is unmounted", async () => {
+    const { tea, view } = await renderList();
+    swipe(tea, 220);
+    view.rerender(<div>Other page</div>);
+    await advance(5000);
+    expect(mocks.remove).toHaveBeenCalledExactlyOnceWith({ id: "tea", userId: "user" });
+    expect(mocks.list).toHaveBeenCalledOnce();
+    expect(localStorage.getItem("spendy:txn-cache:user")).toBeNull();
+  });
+
+  it("cancels uncommitted deletions when the session ends", async () => {
+    const { tea, view } = await renderList();
+    swipe(tea, 220);
+    await advance(350);
+    view.unmount();
+    await advance(5000);
+    expect(mocks.remove).not.toHaveBeenCalled();
+    await renderList();
+    expect(screen.getByText("-$40.00")).toBeTruthy();
+  });
+
+  it("keeps the row hidden during a slow request and restores it and the total on failure", async () => {
     let reject!: (error: Error) => void;
     mocks.remove.mockReturnValue(
       new Promise((_, fail) => {
@@ -172,15 +245,17 @@ describe("shared swipe actions", () => {
     expect(mocks.remove).not.toHaveBeenCalled();
     release(tea, 240);
     expectSettled(tea, "-100%");
-    expect(mocks.remove).toHaveBeenCalledExactlyOnceWith({ id: "tea", userId: "user" });
+    expect(mocks.remove).not.toHaveBeenCalled();
     expect(edit).not.toHaveBeenCalled();
-    await finishExit();
+    await advance(5000);
+    expect(mocks.remove).toHaveBeenCalledExactlyOnceWith({ id: "tea", userId: "user" });
+    expect(screen.queryByText("undo")).toBeNull();
     expect(screen.queryByText("Tea")).toBeNull();
     expect(screen.getAllByText("-$30.00")).toHaveLength(2);
     await act(async () => reject(new Error("Offline")));
     expect(screen.getByText("Tea")).toBeTruthy();
     expect(screen.getByText("-$40.00")).toBeTruthy();
-    expect(mocks.toast).toHaveBeenCalledWith("Offline", "error");
+    expect(screen.getByText("Offline")).toBeTruthy();
   });
 
   it("lets a long drag retreat, then closes on a right swipe or outside tap", async () => {
@@ -227,14 +302,17 @@ describe("shared swipe actions", () => {
     mocks.list.mockResolvedValue({ data: [rows[1]], hasMore: false, nextCursor: null });
     await act(async () => swipe(tea, 190));
     expect(screen.queryByText("Tea")).toBeNull();
+    expect(mocks.remove).not.toHaveBeenCalled();
+    await advance(5000);
     expect(mocks.remove).toHaveBeenCalledOnce();
   });
 
-  it("keeps a failed row after the original exit animation would have ended", async () => {
-    mocks.remove.mockRejectedValue(new Error("Offline"));
+  it("accepts Undo before the exit animation finishes", async () => {
     const { tea } = await renderList();
     await act(async () => swipe(tea, 220));
-    await finishExit();
+    fireEvent.click(screen.getByRole("button", { name: "undo" }));
+    await advance(5000);
+    expect(mocks.remove).not.toHaveBeenCalled();
     expect(screen.getByText("Tea")).toBeTruthy();
     expect(screen.getByText("-$40.00")).toBeTruthy();
     expectSettled(tea, "0px");
